@@ -1,0 +1,32 @@
+{
+  "vendor_name": "Atelier Mirabeau SARL",
+  "vendor_address": "8 rue des Lilas, 69003 Lyon, France",
+  "invoice_number": "26/7997",
+  "invoice_date": "2026-06-20",
+  "due_date": "2026-08-04",
+  "currency": "EUR",
+  "bill_to_name": "Okafor & Lindqvist Architects",
+  "line_items": [
+    {
+      "description": "Printed brochures (box of 250)",
+      "quantity": "4",
+      "unit_price": "136.00",
+      "amount": "544.00"
+    },
+    {
+      "description": "Data pipeline setup",
+      "quantity": "3",
+      "unit_price": "3079.66",
+      "amount": "9238.98"
+    },
+    {
+      "description": "Brand identity workshop",
+      "quantity": "2",
+      "unit_price": "1726.04",
+      "amount": "3452.08"
+    }
+  ],
+  "subtotal": "13235.06",
+  "tax": "2647.01",
+  "total": "15882.07"
+}

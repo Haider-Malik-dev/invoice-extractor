@@ -1,0 +1,50 @@
+{
+  "vendor_name": "Kessler & Brandt GmbH",
+  "vendor_address": "Lindenstraße 42, 10969 Berlin, Germany",
+  "invoice_number": "26/7654",
+  "invoice_date": "2026-07-12",
+  "due_date": "2026-08-11",
+  "currency": "EUR",
+  "bill_to_name": "Okafor & Lindqvist Architects",
+  "line_items": [
+    {
+      "description": "Technical support retainer",
+      "quantity": "5",
+      "unit_price": "417.52",
+      "amount": "2087.60"
+    },
+    {
+      "description": "Shipping and handling",
+      "quantity": "3",
+      "unit_price": "59.07",
+      "amount": "177.21"
+    },
+    {
+      "description": "Replacement filter cartridge",
+      "quantity": "4",
+      "unit_price": "23.78",
+      "amount": "95.12"
+    },
+    {
+      "description": "USB-C docking station",
+      "quantity": "6",
+      "unit_price": "136.16",
+      "amount": "816.96"
+    },
+    {
+      "description": "Website maintenance (monthly)",
+      "quantity": "3",
+      "unit_price": "528.42",
+      "amount": "1585.26"
+    },
+    {
+      "description": "Printed brochures (box of 250)",
+      "quantity": "6",
+      "unit_price": "64.05",
+      "amount": "384.30"
+    }
+  ],
+  "subtotal": "5146.45",
+  "tax": "977.83",
+  "total": "6124.28"
+}

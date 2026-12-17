@@ -1,0 +1,32 @@
+{
+  "vendor_name": "Lotus Grid Technologies Pvt Ltd",
+  "vendor_address": "5th Floor, Cauvery Tower, Bengaluru 560001, India",
+  "invoice_number": "INV-2026-5890",
+  "invoice_date": "2026-07-01",
+  "due_date": "2026-08-15",
+  "currency": "INR",
+  "bill_to_name": "Brightwater Dental Group",
+  "line_items": [
+    {
+      "description": "USB-C docking station",
+      "quantity": "1",
+      "unit_price": "17056.00",
+      "amount": "17056.00"
+    },
+    {
+      "description": "Technical support retainer",
+      "quantity": "4",
+      "unit_price": "35128.80",
+      "amount": "140515.20"
+    },
+    {
+      "description": "Cloud hosting - standard plan",
+      "quantity": "1",
+      "unit_price": "5124.80",
+      "amount": "5124.80"
+    }
+  ],
+  "subtotal": "162696.00",
+  "tax": "29285.28",
+  "total": "191981.28"
+}

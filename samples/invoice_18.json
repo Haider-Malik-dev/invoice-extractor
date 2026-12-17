@@ -1,0 +1,20 @@
+{
+  "vendor_name": "Lotus Grid Technologies Pvt Ltd",
+  "vendor_address": "5th Floor, Cauvery Tower, Bengaluru 560001, India",
+  "invoice_number": "RE-5515",
+  "invoice_date": "2026-01-17",
+  "due_date": "2026-02-16",
+  "currency": "INR",
+  "bill_to_name": "Okafor & Lindqvist Architects",
+  "line_items": [
+    {
+      "description": "Replacement filter cartridge",
+      "quantity": "4",
+      "unit_price": "3303.20",
+      "amount": "13212.80"
+    }
+  ],
+  "subtotal": "13212.80",
+  "tax": "2378.30",
+  "total": "15591.10"
+}

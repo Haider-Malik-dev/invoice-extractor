@@ -1,0 +1,62 @@
+{
+  "vendor_name": "Atelier Mirabeau SARL",
+  "vendor_address": "8 rue des Lilas, 69003 Lyon, France",
+  "invoice_number": "26/2433",
+  "invoice_date": "2026-08-12",
+  "due_date": "2026-09-11",
+  "currency": "EUR",
+  "bill_to_name": "Meridian Field Services",
+  "line_items": [
+    {
+      "description": "Copywriting (per article)",
+      "quantity": "4",
+      "unit_price": "204.75",
+      "amount": "819.00"
+    },
+    {
+      "description": "Website maintenance (monthly)",
+      "quantity": "4",
+      "unit_price": "519.62",
+      "amount": "2078.48"
+    },
+    {
+      "description": "Shipping and handling",
+      "quantity": "5",
+      "unit_price": "57.02",
+      "amount": "285.10"
+    },
+    {
+      "description": "USB-C docking station",
+      "quantity": "5",
+      "unit_price": "98.31",
+      "amount": "491.55"
+    },
+    {
+      "description": "Annual software licence",
+      "quantity": "2",
+      "unit_price": "494.28",
+      "amount": "988.56"
+    },
+    {
+      "description": "Ergonomic office chair",
+      "quantity": "1",
+      "unit_price": "448.08",
+      "amount": "448.08"
+    },
+    {
+      "description": "Replacement filter cartridge",
+      "quantity": "5",
+      "unit_price": "40.86",
+      "amount": "204.30"
+    },
+    {
+      "description": "Brand identity workshop",
+      "quantity": "1",
+      "unit_price": "2257.63",
+      "amount": "2257.63"
+    }
+  ],
+  "subtotal": "7572.70",
+  "tax": "1514.54",
+  "total": "9087.24"
+}

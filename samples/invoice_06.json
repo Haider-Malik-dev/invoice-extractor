@@ -1,0 +1,62 @@
+{
+  "vendor_name": "Southern Cross Freight Pty Ltd",
+  "vendor_address": "Level 3, 88 George St, Sydney NSW 2000, Australia",
+  "invoice_number": "26/3288",
+  "invoice_date": "2026-07-13",
+  "due_date": "2026-07-27",
+  "currency": "AUD",
+  "bill_to_name": "Tidewell Coffee Roasters",
+  "line_items": [
+    {
+      "description": "Ergonomic office chair",
+      "quantity": "1",
+      "unit_price": "329.96",
+      "amount": "329.96"
+    },
+    {
+      "description": "USB-C docking station",
+      "quantity": "6",
+      "unit_price": "233.67",
+      "amount": "1402.02"
+    },
+    {
+      "description": "Copywriting (per article)",
+      "quantity": "5",
+      "unit_price": "354.78",
+      "amount": "1773.90"
+    },
+    {
+      "description": "Shipping and handling",
+      "quantity": "4",
+      "unit_price": "36.20",
+      "amount": "144.80"
+    },
+    {
+      "description": "Technical support retainer",
+      "quantity": "4",
+      "unit_price": "539.92",
+      "amount": "2159.68"
+    },
+    {
+      "description": "Consulting hours",
+      "quantity": "6.5",
+      "unit_price": "218.02",
+      "amount": "1417.13"
+    },
+    {
+      "description": "Brand identity workshop",
+      "quantity": "1",
+      "unit_price": "1756.05",
+      "amount": "1756.05"
+    },
+    {
+      "description": "Data pipeline setup",
+      "quantity": "4",
+      "unit_price": "2297.04",
+      "amount": "9188.16"
+    }
+  ],
+  "subtotal": "18171.70",
+  "tax": "1817.17",
+  "total": "19988.87"
+}

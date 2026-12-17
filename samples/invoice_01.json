@@ -1,0 +1,26 @@
+{
+  "vendor_name": "Harborline Analytics LLC",
+  "vendor_address": "410 Harbor Ave, Suite 12, Portland, OR 97204, USA",
+  "invoice_number": "26/9480",
+  "invoice_date": "2026-10-16",
+  "due_date": "2026-11-15",
+  "currency": "USD",
+  "bill_to_name": "Pinecrest Veterinary Clinic",
+  "line_items": [
+    {
+      "description": "Printed brochures (box of 250)",
+      "quantity": "6",
+      "unit_price": "143.85",
+      "amount": "863.10"
+    },
+    {
+      "description": "USB-C docking station",
+      "quantity": "2",
+      "unit_price": "123.63",
+      "amount": "247.26"
+    }
+  ],
+  "subtotal": "1110.36",
+  "tax": "91.60",
+  "total": "1201.96"
+}

@@ -1,0 +1,26 @@
+{
+  "vendor_name": "Hoshizora Instruments KK",
+  "vendor_address": "2-4-1 Shibakoen, Minato-ku, Tokyo 105-0011, Japan",
+  "invoice_number": "INV-2026-2079",
+  "invoice_date": "2026-04-16",
+  "due_date": "2026-04-30",
+  "currency": "JPY",
+  "bill_to_name": "Halvorsen Print Works",
+  "line_items": [
+    {
+      "description": "Consulting hours",
+      "quantity": "5",
+      "unit_price": "26270",
+      "amount": "131350"
+    },
+    {
+      "description": "Ergonomic office chair",
+      "quantity": "5",
+      "unit_price": "31082",
+      "amount": "155410"
+    }
+  ],
+  "subtotal": "286760",
+  "tax": null,
+  "total": "286760"
+}

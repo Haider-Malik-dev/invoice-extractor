@@ -1,0 +1,68 @@
+{
+  "vendor_name": "Maple Ridge Supply Co.",
+  "vendor_address": "2200 Rue Sainte-Catherine O, Montréal, QC H3H 1M1, Canada",
+  "invoice_number": "RE-8120",
+  "invoice_date": "2026-08-27",
+  "due_date": "2026-10-11",
+  "currency": "CAD",
+  "bill_to_name": "Meridian Field Services",
+  "line_items": [
+    {
+      "description": "On-site training day",
+      "quantity": "5",
+      "unit_price": "1103.21",
+      "amount": "5516.05"
+    },
+    {
+      "description": "Ergonomic office chair",
+      "quantity": "6",
+      "unit_price": "442.07",
+      "amount": "2652.42"
+    },
+    {
+      "description": "Replacement filter cartridge",
+      "quantity": "6",
+      "unit_price": "32.55",
+      "amount": "195.30"
+    },
+    {
+      "description": "USB-C docking station",
+      "quantity": "4",
+      "unit_price": "246.92",
+      "amount": "987.68"
+    },
+    {
+      "description": "Brand identity workshop",
+      "quantity": "2",
+      "unit_price": "1635.25",
+      "amount": "3270.50"
+    },
+    {
+      "description": "Copywriting (per article)",
+      "quantity": "3",
+      "unit_price": "216.46",
+      "amount": "649.38"
+    },
+    {
+      "description": "Shipping and handling",
+      "quantity": "1",
+      "unit_price": "15.75",
+      "amount": "15.75"
+    },
+    {
+      "description": "Printed brochures (box of 250)",
+      "quantity": "6",
+      "unit_price": "84.55",
+      "amount": "507.30"
+    },
+    {
+      "description": "Loyalty discount (10%)",
+      "quantity": null,
+      "unit_price": null,
+      "amount": "-1379.44"
+    }
+  ],
+  "subtotal": "12414.94",
+  "tax": "1613.94",
+  "total": "14028.88"
+}

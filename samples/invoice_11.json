@@ -1,0 +1,32 @@
+{
+  "vendor_name": "Quillfeather Design Ltd",
+  "vendor_address": "14 Wharf Road, Bristol BS1 4QA, United Kingdom",
+  "invoice_number": "08782",
+  "invoice_date": "2026-01-15",
+  "due_date": "2026-01-29",
+  "currency": "GBP",
+  "bill_to_name": "Halvorsen Print Works",
+  "line_items": [
+    {
+      "description": "Consulting hours",
+      "quantity": "1",
+      "unit_price": "217.45",
+      "amount": "217.45"
+    },
+    {
+      "description": "On-site training day",
+      "quantity": "6",
+      "unit_price": "1292.21",
+      "amount": "7753.26"
+    },
+    {
+      "description": "USB-C docking station",
+      "quantity": "4",
+      "unit_price": "151.77",
+      "amount": "607.08"
+    }
+  ],
+  "subtotal": "8577.79",
+  "tax": "1715.56",
+  "total": "10293.35"
+}

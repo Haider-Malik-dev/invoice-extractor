@@ -1,0 +1,26 @@
+{
+  "vendor_name": "Quillfeather Design Ltd",
+  "vendor_address": "14 Wharf Road, Bristol BS1 4QA, United Kingdom",
+  "invoice_number": "05248",
+  "invoice_date": "2026-09-13",
+  "due_date": "2026-10-28",
+  "currency": "GBP",
+  "bill_to_name": "Sunfold Solar Cooperative",
+  "line_items": [
+    {
+      "description": "Website maintenance (monthly)",
+      "quantity": "4",
+      "unit_price": "214.25",
+      "amount": "857.00"
+    },
+    {
+      "description": "Brand identity workshop",
+      "quantity": "6",
+      "unit_price": "530.11",
+      "amount": "3180.66"
+    }
+  ],
+  "subtotal": "4037.66",
+  "tax": "807.53",
+  "total": "4845.19"
+}

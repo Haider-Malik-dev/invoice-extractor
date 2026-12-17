@@ -1,0 +1,32 @@
+{
+  "vendor_name": "Southern Cross Freight Pty Ltd",
+  "vendor_address": "Level 3, 88 George St, Sydney NSW 2000, Australia",
+  "invoice_number": "RE-5237",
+  "invoice_date": "2026-02-28",
+  "due_date": "2026-04-14",
+  "currency": "AUD",
+  "bill_to_name": "Okafor & Lindqvist Architects",
+  "line_items": [
+    {
+      "description": "Website maintenance (monthly)",
+      "quantity": "6",
+      "unit_price": "383.47",
+      "amount": "2300.82"
+    },
+    {
+      "description": "On-site training day",
+      "quantity": "2",
+      "unit_price": "1751.61",
+      "amount": "3503.22"
+    },
+    {
+      "description": "Consulting hours",
+      "quantity": "6",
+      "unit_price": "185.83",
+      "amount": "1114.98"
+    }
+  ],
+  "subtotal": "6919.02",
+  "tax": "691.90",
+  "total": "7610.92"
+}

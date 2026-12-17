@@ -1,0 +1,32 @@
+{
+  "vendor_name": "Hoshizora Instruments KK",
+  "vendor_address": "2-4-1 Shibakoen, Minato-ku, Tokyo 105-0011, Japan",
+  "invoice_number": "INV-2026-3953",
+  "invoice_date": "2026-02-03",
+  "due_date": "2026-02-17",
+  "currency": "JPY",
+  "bill_to_name": "Copperleaf Hotels",
+  "line_items": [
+    {
+      "description": "Brand identity workshop",
+      "quantity": "4",
+      "unit_price": "80454",
+      "amount": "321816"
+    },
+    {
+      "description": "Copywriting (per article)",
+      "quantity": "3",
+      "unit_price": "56180",
+      "amount": "168540"
+    },
+    {
+      "description": "Website maintenance (monthly)",
+      "quantity": "1",
+      "unit_price": "63249",
+      "amount": "63249"
+    }
+  ],
+  "subtotal": "553605",
+  "tax": "55361",
+  "total": "608966"
+}

@@ -1,0 +1,50 @@
+{
+  "vendor_name": "Harborline Analytics LLC",
+  "vendor_address": "410 Harbor Ave, Suite 12, Portland, OR 97204, USA",
+  "invoice_number": "26/1238",
+  "invoice_date": "2026-05-04",
+  "due_date": null,
+  "currency": "USD",
+  "bill_to_name": "Brightwater Dental Group",
+  "line_items": [
+    {
+      "description": "On-site training day",
+      "quantity": "5",
+      "unit_price": "1311.55",
+      "amount": "6557.75"
+    },
+    {
+      "description": "Brand identity workshop",
+      "quantity": "2",
+      "unit_price": "2121.63",
+      "amount": "4243.26"
+    },
+    {
+      "description": "Ergonomic office chair",
+      "quantity": "5",
+      "unit_price": "230.42",
+      "amount": "1152.10"
+    },
+    {
+      "description": "Printed brochures (box of 250)",
+      "quantity": "2",
+      "unit_price": "145.13",
+      "amount": "290.26"
+    },
+    {
+      "description": "Website maintenance (monthly)",
+      "quantity": "5",
+      "unit_price": "434.16",
+      "amount": "2170.80"
+    },
+    {
+      "description": "Replacement filter cartridge",
+      "quantity": "4",
+      "unit_price": "25.77",
+      "amount": "103.08"
+    }
+  ],
+  "subtotal": "14517.25",
+  "tax": "1197.67",
+  "total": "15714.92"
+}

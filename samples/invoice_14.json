@@ -1,0 +1,86 @@
+{
+  "vendor_name": "Maple Ridge Supply Co.",
+  "vendor_address": "2200 Rue Sainte-Catherine O, Montréal, QC H3H 1M1, Canada",
+  "invoice_number": "RE-1762",
+  "invoice_date": "2026-10-16",
+  "due_date": "2026-10-30",
+  "currency": "CAD",
+  "bill_to_name": "Okafor & Lindqvist Architects",
+  "line_items": [
+    {
+      "description": "Technical support retainer",
+      "quantity": "2",
+      "unit_price": "1178.70",
+      "amount": "2357.40"
+    },
+    {
+      "description": "Brand identity workshop",
+      "quantity": "3",
+      "unit_price": "571.26",
+      "amount": "1713.78"
+    },
+    {
+      "description": "Website maintenance (monthly)",
+      "quantity": "3",
+      "unit_price": "252.73",
+      "amount": "758.19"
+    },
+    {
+      "description": "Cloud hosting - standard plan",
+      "quantity": "6",
+      "unit_price": "224.15",
+      "amount": "1344.90"
+    },
+    {
+      "description": "On-site training day",
+      "quantity": "5",
+      "unit_price": "1450.16",
+      "amount": "7250.80"
+    },
+    {
+      "description": "Consulting hours",
+      "quantity": "1.5",
+      "unit_price": "115.47",
+      "amount": "173.21"
+    },
+    {
+      "description": "Replacement filter cartridge",
+      "quantity": "6",
+      "unit_price": "37.42",
+      "amount": "224.52"
+    },
+    {
+      "description": "Annual software licence",
+      "quantity": "5",
+      "unit_price": "567.62",
+      "amount": "2838.10"
+    },
+    {
+      "description": "Printed brochures (box of 250)",
+      "quantity": "6",
+      "unit_price": "153.06",
+      "amount": "918.36"
+    },
+    {
+      "description": "Data pipeline setup",
+      "quantity": "5",
+      "unit_price": "2024.25",
+      "amount": "10121.25"
+    },
+    {
+      "description": "Shipping and handling",
+      "quantity": "5",
+      "unit_price": "39.14",
+      "amount": "195.70"
+    },
+    {
+      "description": "Copywriting (per article)",
+      "quantity": "6",
+      "unit_price": "207.85",
+      "amount": "1247.10"
+    }
+  ],
+  "subtotal": "29143.31",
+  "tax": "3788.63",
+  "total": "32931.94"
+}

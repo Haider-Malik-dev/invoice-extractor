@@ -1,0 +1,50 @@
+{
+  "vendor_name": "Alpenglow Advisory AG",
+  "vendor_address": "Bahnhofstrasse 21, 8001 Zürich, Switzerland",
+  "invoice_number": "RE-9701",
+  "invoice_date": "2026-03-27",
+  "due_date": "2026-04-10",
+  "currency": "CHF",
+  "bill_to_name": "Halvorsen Print Works",
+  "line_items": [
+    {
+      "description": "Data pipeline setup",
+      "quantity": "5",
+      "unit_price": "1607.07",
+      "amount": "8035.35"
+    },
+    {
+      "description": "Consulting hours",
+      "quantity": "4.5",
+      "unit_price": "116.52",
+      "amount": "524.34"
+    },
+    {
+      "description": "Printed brochures (box of 250)",
+      "quantity": "2",
+      "unit_price": "156.32",
+      "amount": "312.64"
+    },
+    {
+      "description": "On-site training day",
+      "quantity": "6",
+      "unit_price": "1483.98",
+      "amount": "8903.88"
+    },
+    {
+      "description": "Annual software licence",
+      "quantity": "3",
+      "unit_price": "861.54",
+      "amount": "2584.62"
+    },
+    {
+      "description": "Ergonomic office chair",
+      "quantity": "4",
+      "unit_price": "207.66",
+      "amount": "830.64"
+    }
+  ],
+  "subtotal": "21191.47",
+  "tax": "1716.51",
+  "total": "22907.98"
+}

@@ -1,0 +1,50 @@
+{
+  "vendor_name": "Alpenglow Advisory AG",
+  "vendor_address": "Bahnhofstrasse 21, 8001 Zürich, Switzerland",
+  "invoice_number": "26/4221",
+  "invoice_date": "2026-09-18",
+  "due_date": "2026-11-02",
+  "currency": "CHF",
+  "bill_to_name": "Copperleaf Hotels",
+  "line_items": [
+    {
+      "description": "Printed brochures (box of 250)",
+      "quantity": "3",
+      "unit_price": "126.22",
+      "amount": "378.66"
+    },
+    {
+      "description": "Technical support retainer",
+      "quantity": "2",
+      "unit_price": "1096.63",
+      "amount": "2193.26"
+    },
+    {
+      "description": "Ergonomic office chair",
+      "quantity": "4",
+      "unit_price": "374.66",
+      "amount": "1498.64"
+    },
+    {
+      "description": "Annual software licence",
+      "quantity": "6",
+      "unit_price": "758.52",
+      "amount": "4551.12"
+    },
+    {
+      "description": "On-site training day",
+      "quantity": "6",
+      "unit_price": "856.55",
+      "amount": "5139.30"
+    },
+    {
+      "description": "Consulting hours",
+      "quantity": "7.5",
+      "unit_price": "141.30",
+      "amount": "1059.75"
+    }
+  ],
+  "subtotal": "14820.73",
+  "tax": "1200.48",
+  "total": "16021.21"
+}
