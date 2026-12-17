@@ -1,0 +1,282 @@
+# invoice-extractor
+
+Pulls structured data out of invoice PDFs and images using Claude, checks it against
+basic accounting rules, and measures field-level accuracy against labelled samples.
+
+You give it a document. It sends the file to Claude with a JSON schema, parses the
+reply into a typed `Invoice` (money as `Decimal`, dates as dates), runs the checks, and
+returns the invoice with a list of warnings and a `needs_review` flag. There is a CLI for
+single files, batches and evaluation, and a small FastAPI service.
+
+## How it works
+
+```mermaid
+flowchart LR
+    A[PDF or image] --> B[Input checks<br/>magic bytes, size]
+    B --> C[Claude<br/>structured output]
+    C --> D[RawInvoice<br/>every value a string]
+    D --> E[Normalise<br/>Decimal, date, ISO 4217]
+    E --> F[Business rules]
+    F --> G[ExtractionResult<br/>invoice, warnings, needs_review]
+```
+
+| Module | Job |
+| --- | --- |
+| `extract.py` | file checks, prompt, the pipeline above |
+| `llm.py` | the only code that calls the Anthropic API |
+| `schema.py` | Pydantic models and the JSON schema sent to the API |
+| `normalize.py` | string to `Decimal` / `date` / currency code |
+| `validate.py` | business rules, returns warnings |
+| `evaluate.py` | field-level comparison against ground truth |
+| `batch.py`, `cli.py`, `api.py` | interfaces |
+
+## Quickstart
+
+Requires Python 3.12+.
+
+```bash
+python -m venv .venv
+source .venv/bin/activate            # Windows: .venv\Scripts\activate
+pip install -e ".[dev]"
+
+pytest                               # runs offline, no API key needed
+```
+
+To run real extractions, set `ANTHROPIC_API_KEY` in your environment. `.env.example`
+lists the variables the tool reads; the CLI does not load `.env` files itself, but
+`docker run --env-file .env` does.
+
+| Variable | Default | |
+| --- | --- | --- |
+| `ANTHROPIC_API_KEY` | (none) | required for extraction |
+| `LLM_MODEL` | `claude-opus-5-5` | any Claude model that supports structured outputs |
+| `LLM_EFFORT` | `medium` | `low`, `medium`, `high`, `xhigh`, `max` |
+
+## Usage
+
+### CLI
+
+```bash
+# one file, JSON to stdout
+invoicex extract samples/invoice_01.pdf
+
+# a directory; JSONL is written as each file finishes, CSV at the end
+invoicex batch samples/ --out results.jsonl --csv results.csv
+
+# extract every labelled sample and score it
+invoicex eval samples/
+
+# score an existing batch run without calling the API again
+invoicex eval samples/ --predictions results.jsonl --show-mismatches
+```
+
+`--model` and `--effort` override the environment on any command. `batch` exits with
+status 1 if any file failed, so it can gate a script.
+
+### HTTP API
+
+```bash
+uvicorn invoicex.api:app --reload
+curl -F "file=@samples/invoice_01.pdf" http://localhost:8000/extract
+curl http://localhost:8000/health
+```
+
+Or with Docker:
+
+```bash
+docker build -t invoicex .
+docker run --rm -p 8000:8000 --env-file .env invoicex
+```
+
+| Status | When |
+| --- | --- |
+| 200 | extracted (check `needs_review`) |
+| 413 | file over the size limit |
+| 415 | not a PDF, PNG, JPEG, GIF or WebP |
+| 422 | no file in the request, or the model declined to process the document |
+| 502 | the Anthropic API returned an error, or the output didn't match the schema |
+| 503 | rate-limited after the SDK's retries |
+
+### Input limits
+
+File type is detected from the first bytes of the file, not the name or upload header.
+The API caps a request at 32 MB, and base64 encoding makes the file about a third larger,
+so files over 22 MB are rejected before any API call. Page-count and image-dimension
+limits are left to the API, whose error message is passed through.
+
+## Output schema
+
+Every extraction returns this envelope. The `invoice` below is the ground-truth file
+`samples/invoice_13.json`, shown to illustrate the shape. It is not a captured model
+response.
+
+```json
+{
+  "source": "samples/invoice_13.pdf",
+  "model": "claude-opus-5-5",
+  "invoice": {
+    "vendor_name": "Atelier Mirabeau SARL",
+    "vendor_address": "8 rue des Lilas, 69003 Lyon, France",
+    "invoice_number": "26/7997",
+    "invoice_date": "2026-06-20",
+    "due_date": "2026-08-04",
+    "currency": "EUR",
+    "bill_to_name": "Okafor & Lindqvist Architects",
+    "line_items": [
+      {
+        "description": "Printed brochures (box of 250)",
+        "quantity": "4",
+        "unit_price": "136.00",
+        "amount": "544.00"
+      },
+      {
+        "description": "Data pipeline setup",
+        "quantity": "3",
+        "unit_price": "3079.66",
+        "amount": "9238.98"
+      },
+      {
+        "description": "Brand identity workshop",
+        "quantity": "2",
+        "unit_price": "1726.04",
+        "amount": "3452.08"
+      }
+    ],
+    "subtotal": "13235.06",
+    "tax": "2647.01",
+    "total": "15882.07"
+  },
+  "warnings": [],
+  "needs_review": false
+}
+```
+
+Money is serialised as a string so the exact decimal survives JSON. Any field can be
+`null` when it isn't printed on the document. Discounts are line items with a negative
+`amount`.
+
+## Validation rules
+
+Each failed rule adds a warning, and any warning sets `needs_review: true`. Nothing is
+dropped: the extracted values are returned either way.
+
+| Rule | Example warning |
+| --- | --- |
+| vendor name, invoice number, invoice date and total are present | `missing total` |
+| currency is present and a real ISO 4217 code | `unknown currency code '$'` |
+| at least one line item | `no line items` |
+| quantity × unit price ≈ amount, where all three are printed | `line 2: quantity x unit_price = 99.99 but amount is 109.99` |
+| line items sum ≈ subtotal | `line items sum to 949.99 but subtotal is 900.00` |
+| subtotal + tax ≈ total (line sum stands in for a missing subtotal) | `subtotal + tax = 1139.99 but total is 1200.00` |
+| due date is not before invoice date | `due date 2026-03-01 is before invoice date 2026-03-04` |
+| dates and amounts can be parsed | `due_date: could not read date 'soon'` |
+
+"≈" means within 0.02 in the invoice currency, which absorbs per-line rounding.
+
+## Evaluation
+
+`scripts/make_samples.py` renders 18 fictional invoices with reportlab and writes a
+ground-truth JSON next to each. Three of them are also rendered to greyscale PNG to
+exercise the image path. The set covers:
+
+- three layouts with different labels ("Invoice No." / "Invoice #", "Total" / "Amount due" / "Balance due")
+- nine currencies, including JPY with no minor unit and `$` used for USD, CAD and AUD
+- date formats `2026-03-04`, `04/03/2026`, `04.03.2026`, `March 4, 2026`, `4 March 2026`, `04-Mar-2026`
+- number formats `1,234.56`, `1.234,56`, `1 234,56`, `1'234.56`
+- 1 to 12 line items, a discount line, and invoices with no tax line, no due date and no subtotal
+
+The generator is seeded and reportlab runs in invariant mode, so regenerating gives
+identical files; a test checks that the committed ground truth matches the generator.
+
+`invoicex eval` compares each field to the ground truth:
+
+- strings: equal after case-folding and collapsing punctuation and whitespace
+- dates and currency: exact
+- money and quantities: within 0.01
+- line items: each ground-truth line is paired with its best-matching predicted line
+  (description similarity plus matching numbers), then compared field by field; unmatched
+  lines count as wrong, and `line_items.count` checks the number of lines
+- a document whose extraction failed counts every field as wrong
+
+It prints correct / total / accuracy per field and an overall figure. I haven't included
+accuracy numbers here because they only mean something from a real API run; run
+`invoicex eval samples/` with your own key. To see the report format offline,
+`examples/handmade_predictions.jsonl` holds hand-edited predictions with deliberate mistakes:
+
+```bash
+invoicex eval samples/ --predictions examples/handmade_predictions.jsonl --show-mismatches
+```
+
+## Design decisions
+
+**Claude reads the PDF directly instead of OCR plus rules.** The usual alternative is OCR
+into text, then regexes or per-vendor templates. Templates break whenever a vendor changes
+its layout, and OCR text loses the table structure that tells you which number is the unit
+price. Claude takes the PDF (text and page images) or a scan in the same request, so one
+code path covers every layout here. The cost is per-document API spend, a few seconds of
+latency, non-deterministic output, and the document leaving your infrastructure. For a
+small, fixed set of high-volume vendors, templates would be cheaper and just as accurate.
+
+**Structured outputs with a small, hand-written schema.** The API constrains the reply to
+the JSON schema, so there is no "find the JSON in the text" parsing. Every value in that
+schema is a nullable string, which keeps money away from floats and keeps format handling
+in one place in Python. The schema is written by hand rather than generated from the
+Pydantic model so the wire format stays minimal; a test checks the two agree. The response
+is still validated with Pydantic in case the API or SDK behaves differently than expected.
+
+**The model normalises formats, Python checks them.** The prompt asks for ISO dates and
+plain decimals because the model can see that a vendor is in the UK and read `04/03/2026`
+as 4 March; a parser in Python can't. The Python parsers accept common variants anyway,
+in case the model echoes the printed format, and anything they can't read becomes a
+warning.
+
+**Validate in code instead of trusting the model.** Extraction errors are usually misreads:
+a dropped digit, a swapped column. Arithmetic catches most of them because the numbers on
+an invoice are redundant. The prompt tells the model not to calculate values that aren't
+printed, so the subtotal and total it returns are independent readings and the cross-checks
+mean something. All arithmetic uses `Decimal`.
+
+**`needs_review` instead of hard failures.** In an accounts-payable queue, an invoice with
+one doubtful field is still mostly done; a person fixes the flagged field rather than
+keying the whole document. Hard errors are kept for cases where there is nothing to
+return: unreadable input, API errors, refusals, or output that doesn't match the schema.
+
+**One module talks to the API.** `llm.py` builds the request, maps SDK exceptions to
+`LLMError` with the upstream status code, and checks `stop_reason` before reading content
+(`refusal` and `max_tokens` become errors). Tests pass a fake client, so the suite and CI
+never touch the network. The SDK already retries rate limits and 5xx responses, so there is
+no retry loop here. Requests opt into the API's server-side refusal fallback; the result
+records which model actually answered.
+
+**Batch runs isolate failures.** Each file is wrapped in its own try block and written to
+the JSONL as soon as it finishes, so a rate limit or an odd file costs one row, not the run.
+
+## Limitations and next steps
+
+- No accuracy figures yet. The synthetic samples are cleaner than real invoices (no skewed
+  scans, stamps, handwriting or multi-page tables), so expect real-world numbers to be
+  lower. A labelled set of real, anonymised invoices is the next step.
+- Batches run one file at a time. For volume, the Message Batches API is cheaper and
+  asynchronous, though it doesn't accept the refusal-fallback parameter.
+- The schema is deliberately small: no per-line tax, multiple tax rates, PO numbers,
+  payment terms or bank details.
+- Line-item alignment in the evaluator is greedy, not an optimal assignment. With the line
+  counts on invoices this gives the same pairs in practice.
+- The 0.02 tolerance is absolute. Very long invoices that round each line can trip it.
+- A bare `$` or `¥` is not mapped to a currency; it fails the currency check so a person
+  decides.
+- The API has no authentication or rate limiting; it is meant to sit behind a gateway.
+
+## Project layout
+
+```
+src/invoicex/       package (CLI entry point: invoicex)
+scripts/            make_samples.py, the synthetic data generator
+samples/            generated PDFs, PNGs and ground-truth JSON
+examples/           hand-edited predictions for trying the evaluator offline
+tests/              pytest suite with a fake Anthropic client
+```
+
+## License
+
+MIT
