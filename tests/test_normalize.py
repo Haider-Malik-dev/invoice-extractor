@@ -1,0 +1,101 @@
+from datetime import date
+from decimal import Decimal
+
+import pytest
+from fakes import raw_invoice
+
+from invoicex.normalize import (
+    clean_text,
+    normalize_currency,
+    normalize_invoice,
+    parse_amount,
+    parse_date,
+)
+from invoicex.schema import RawInvoice
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("1234.56", "1234.56"),
+        ("$1,234.56", "1234.56"),
+        ("1.234,56 €", "1234.56"),
+        ("1 234,56", "1234.56"),
+        ("CHF 1'234.50", "1234.50"),
+        ("12,50", "12.50"),
+        ("1,234", "1234"),
+        ("¥12,000", "12000"),
+        ("1.234.567", "1234567"),
+        ("0.125", "0.125"),
+        ("-50.00", "-50.00"),
+        ("(50.00)", "-50.00"),
+        ("50.00-", "-50.00"),
+        ("−19.99", "-19.99"),
+    ],
+)
+def test_parse_amount(text: str, expected: str) -> None:
+    assert parse_amount(text) == Decimal(expected)
+
+
+def test_parse_amount_empty_and_numbers() -> None:
+    assert parse_amount(None) is None
+    assert parse_amount("  ") is None
+    assert parse_amount(3) == Decimal(3)
+    assert parse_amount(0.1) == Decimal("0.1")
+
+
+@pytest.mark.parametrize("text", ["N/A", "see attached", "--"])
+def test_parse_amount_rejects_text(text: str) -> None:
+    with pytest.raises(ValueError):
+        parse_amount(text)
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("2026-03-04", date(2026, 3, 4)),
+        ("2026-03-04T00:00:00", date(2026, 3, 4)),
+        ("04/03/2026", date(2026, 3, 4)),  # day-first wins when ambiguous
+        ("03/25/2026", date(2026, 3, 25)),  # only valid month-first
+        ("04.03.2026", date(2026, 3, 4)),
+        ("March 4, 2026", date(2026, 3, 4)),
+        ("Mar 4, 2026", date(2026, 3, 4)),
+        ("4 March 2026", date(2026, 3, 4)),
+        ("4th March 2026", date(2026, 3, 4)),
+        ("04-Mar-2026", date(2026, 3, 4)),
+    ],
+)
+def test_parse_date(text: str, expected: date) -> None:
+    assert parse_date(text) == expected
+
+
+def test_parse_date_rejects_garbage() -> None:
+    assert parse_date(None) is None
+    with pytest.raises(ValueError):
+        parse_date("2026-02-30")
+    with pytest.raises(ValueError):
+        parse_date("next Tuesday")
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [("usd", "USD"), (" EUR ", "EUR"), ("€", "EUR"), ("£", "GBP"), ("C$", "CAD"), ("$", "$")],
+)
+def test_normalize_currency(text: str, expected: str) -> None:
+    assert normalize_currency(text) == expected
+
+
+def test_clean_text_joins_lines() -> None:
+    assert clean_text("14 Wharf Road\n  Bristol   BS1 4QA \n") == "14 Wharf Road, Bristol BS1 4QA"
+    assert clean_text("   ") is None
+
+
+def test_normalize_invoice_types_and_warnings() -> None:
+    raw = RawInvoice.model_validate(raw_invoice(due_date="soon", total="1.234,56"))
+    invoice, warnings = normalize_invoice(raw)
+
+    assert invoice.invoice_date == date(2026, 3, 4)
+    assert invoice.due_date is None
+    assert invoice.total == Decimal("1234.56")
+    assert invoice.line_items[0].quantity == Decimal("2.5")
+    assert warnings == ["due_date: could not read date 'soon'"]

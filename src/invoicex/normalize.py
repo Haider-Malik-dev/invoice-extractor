@@ -1,0 +1,173 @@
+"""Turn the model's string output into typed values.
+
+The prompt asks for ISO dates and plain decimals, and the model usually complies.
+When it echoes the document's own formatting instead, these parsers accept the
+common variants. Anything they can't read becomes a warning, not an exception.
+"""
+
+import re
+from datetime import date, datetime
+from decimal import Decimal, InvalidOperation
+
+from invoicex.schema import Invoice, LineItem, RawInvoice
+
+# Active ISO 4217 codes (2025), including XCG and ZWG which replaced ANG and ZWL.
+_ISO_4217 = """
+    AED AFN ALL AMD AOA ARS AUD AWG AZN BAM BBD BDT BGN BHD BIF BMD BND BOB BRL BSD
+    BTN BWP BYN BZD CAD CDF CHF CLP CNY COP CRC CUP CVE CZK DJF DKK DOP DZD EGP ERN
+    ETB EUR FJD FKP GBP GEL GHS GIP GMD GNF GTQ GYD HKD HNL HTG HUF IDR ILS INR IQD
+    IRR ISK JMD JOD JPY KES KGS KHR KMF KPW KRW KWD KYD KZT LAK LBP LKR LRD LSL LYD
+    MAD MDL MGA MKD MMK MNT MOP MRU MUR MVR MWK MXN MYR MZN NAD NGN NIO NOK NPR NZD
+    OMR PAB PEN PGK PHP PKR PLN PYG QAR RON RSD RUB RWF SAR SBD SCR SDG SEK SGD SHP
+    SLE SOS SRD SSP STN SVC SYP SZL THB TJS TMT TND TOP TRY TTD TWD TZS UAH UGX USD
+    UYU UZS VES VND VUV WST XAF XCD XCG XOF XPF YER ZAR ZMW ZWG
+"""
+ISO_4217_CODES = frozenset(_ISO_4217.split())
+
+# Only symbols that point at a single currency. A bare "$" or "¥" is left alone so it
+# fails the currency check and gets a human look instead of a silent guess.
+CURRENCY_SYMBOLS = {
+    "US$": "USD",
+    "C$": "CAD",
+    "CA$": "CAD",
+    "A$": "AUD",
+    "AU$": "AUD",
+    "€": "EUR",
+    "£": "GBP",
+    "₹": "INR",
+}
+
+# Day-first is tried before month-first. This is only a fallback: the prompt asks for
+# ISO dates because the model can use the vendor's country to resolve 04/03 correctly.
+DATE_FORMATS = (
+    "%d/%m/%Y",
+    "%m/%d/%Y",
+    "%d.%m.%Y",
+    "%d-%m-%Y",
+    "%B %d, %Y",
+    "%b %d, %Y",
+    "%d %B %Y",
+    "%d %b %Y",
+    "%d-%b-%Y",
+)
+
+_ORDINAL_SUFFIX = re.compile(r"(\d)(st|nd|rd|th)\b", re.IGNORECASE)
+
+
+def parse_date(value: str | None) -> date | None:
+    if value is None or not value.strip():
+        return None
+    text = " ".join(_ORDINAL_SUFFIX.sub(r"\1", value).split())
+    try:
+        return datetime.fromisoformat(text).date()
+    except ValueError:
+        pass
+    for fmt in DATE_FORMATS:
+        try:
+            return datetime.strptime(text, fmt).date()
+        except ValueError:
+            continue
+    raise ValueError(f"unrecognised date: {value!r}")
+
+
+def parse_amount(value: str | int | float | Decimal | None) -> Decimal | None:
+    if value is None:
+        return None
+    if isinstance(value, Decimal):
+        return value
+    if isinstance(value, int | float):
+        return Decimal(str(value))
+
+    text = value.strip().replace("−", "-")
+    if not text:
+        return None
+    negative = text.startswith("-") or text.endswith("-") or (text[0] + text[-1] == "()")
+    digits = re.sub(r"[^\d.,]", "", text)
+    if not any(ch.isdigit() for ch in digits):
+        raise ValueError(f"no digits in amount: {value!r}")
+    try:
+        number = Decimal(_strip_grouping(digits))
+    except InvalidOperation as exc:
+        raise ValueError(f"unrecognised amount: {value!r}") from exc
+    return -number if negative else number
+
+
+def _strip_grouping(digits: str) -> str:
+    """Remove thousands separators and make '.' the decimal point.
+
+    If both '.' and ',' appear, whichever comes last is the decimal separator. A lone
+    comma followed by exactly three digits is read as grouping ("1,234"), otherwise as
+    a decimal comma ("12,50"). A lone dot is always a decimal point.
+    """
+    last_dot, last_comma = digits.rfind("."), digits.rfind(",")
+    if last_dot >= 0 and last_comma >= 0:
+        decimal_sep = "." if last_dot > last_comma else ","
+    elif last_comma >= 0:
+        is_decimal = digits.count(",") == 1 and len(digits) - last_comma - 1 != 3
+        decimal_sep = "," if is_decimal else None
+    elif digits.count(".") == 1:
+        decimal_sep = "."
+    else:
+        decimal_sep = None
+
+    if decimal_sep is None:
+        return digits.replace(",", "").replace(".", "")
+    whole, _, fraction = digits.rpartition(decimal_sep)
+    return whole.replace(",", "").replace(".", "") + "." + fraction
+
+
+def normalize_currency(value: str | None) -> str | None:
+    if value is None or not value.strip():
+        return None
+    text = value.strip().upper()
+    return CURRENCY_SYMBOLS.get(text, text)
+
+
+def clean_text(value: str | None) -> str | None:
+    if value is None:
+        return None
+    lines = (" ".join(line.split()) for line in value.splitlines())
+    joined = ", ".join(line for line in lines if line)
+    return joined or None
+
+
+def normalize_invoice(raw: RawInvoice) -> tuple[Invoice, list[str]]:
+    warnings: list[str] = []
+
+    def amount(label: str, value: str | None) -> Decimal | None:
+        try:
+            return parse_amount(value)
+        except ValueError:
+            warnings.append(f"{label}: could not read amount {value!r}")
+            return None
+
+    def day(label: str, value: str | None) -> date | None:
+        try:
+            return parse_date(value)
+        except ValueError:
+            warnings.append(f"{label}: could not read date {value!r}")
+            return None
+
+    items = [
+        LineItem(
+            description=clean_text(item.description),
+            quantity=amount(f"line {n} quantity", item.quantity),
+            unit_price=amount(f"line {n} unit_price", item.unit_price),
+            amount=amount(f"line {n} amount", item.amount),
+        )
+        for n, item in enumerate(raw.line_items, start=1)
+    ]
+    invoice = Invoice(
+        vendor_name=clean_text(raw.vendor_name),
+        vendor_address=clean_text(raw.vendor_address),
+        invoice_number=clean_text(raw.invoice_number),
+        invoice_date=day("invoice_date", raw.invoice_date),
+        due_date=day("due_date", raw.due_date),
+        currency=normalize_currency(raw.currency),
+        bill_to_name=clean_text(raw.bill_to_name),
+        line_items=items,
+        subtotal=amount("subtotal", raw.subtotal),
+        tax=amount("tax", raw.tax),
+        total=amount("total", raw.total),
+    )
+    return invoice, warnings
