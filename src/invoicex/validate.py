@@ -5,6 +5,7 @@ warning marks the invoice for review. A wrong total is exactly the kind of thing
 person should look at, but it shouldn't throw away the rest of the extraction.
 """
 
+import re
 from decimal import Decimal
 
 from invoicex.normalize import ISO_4217_CODES
@@ -103,3 +104,41 @@ def validate_invoice(
         )
 
     return warnings
+
+
+def _fold(text: str) -> str:
+    # "ACME Ltd." and "Acme Ltd", or "INV-0042" and "inv 0042", are the same thing.
+    return re.sub(r"[\W_]+", "", text.casefold())
+
+
+def duplicate_key(invoice: Invoice) -> tuple[str, str, Decimal] | None:
+    """Vendor, invoice number and total, folded for comparison. None if any is missing,
+    since two invoices that both lack a number say nothing about each other."""
+    if not invoice.vendor_name or not invoice.invoice_number or invoice.total is None:
+        return None
+    vendor, number = _fold(invoice.vendor_name), _fold(invoice.invoice_number)
+    if not vendor or not number:
+        return None
+    # Decimal("100.0") == Decimal("100.00") and they hash the same, so no rescaling needed.
+    return vendor, number, invoice.total
+
+
+class DuplicateChecker:
+    """Flags an invoice whose vendor, number and total match one seen earlier in a batch.
+
+    The first copy is treated as the original and passes; each later copy gets a
+    warning naming it. That is the usual accounts-payable rule, and it means results
+    can be written as each file finishes instead of waiting for the whole batch.
+    """
+
+    def __init__(self) -> None:
+        self._seen: dict[tuple[str, str, Decimal], str] = {}
+
+    def check(self, invoice: Invoice, source: str) -> list[str]:
+        key = duplicate_key(invoice)
+        if key is None:
+            return []
+        first = self._seen.setdefault(key, source)
+        if first == source:
+            return []
+        return [f"possible duplicate of {first}: same vendor, invoice number and total"]

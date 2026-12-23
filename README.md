@@ -60,7 +60,11 @@ lists the variables the tool reads; the CLI does not load `.env` files itself, b
 # one file, JSON to stdout
 invoicex extract samples/invoice_01.pdf
 
-# a directory; JSONL is written as each file finishes, CSV at the end
+# a directory: one row per invoice with its status and reasons, JSONL or CSV by suffix
+invoicex extract samples/ --out results.jsonl
+invoicex extract samples/ --out results.csv
+
+# both formats from one run: JSONL as each file finishes, CSV at the end
 invoicex batch samples/ --out results.jsonl --csv results.csv
 
 # extract every labelled sample and score it
@@ -70,8 +74,28 @@ invoicex eval samples/
 invoicex eval samples/ --predictions results.jsonl --show-mismatches
 ```
 
-`--model` and `--effort` override the environment on any command. `batch` exits with
-status 1 if any file failed, so it can gate a script.
+`--model` and `--effort` override the environment on any command. `extract DIR` and
+`batch` exit with status 1 if any file failed, so they can gate a script; an invoice that
+only needs review does not change the exit status.
+
+### Batch output
+
+Every row has the same keys whether or not the file was extracted:
+
+| Field | |
+| --- | --- |
+| `source` | the file path |
+| `status` | `ok`, `needs_review` or `failed` |
+| `reasons` | the validation warnings, or the error for a failed file; empty when `ok` |
+| `model` | the model that answered; null for a failed file (JSONL only) |
+| `invoice` | the extracted invoice, as in the output schema below; null for a failed file (JSONL only) |
+
+The CSV has `source`, `status`, `reasons` (joined with `; `), the header fields, and
+`line_items` as a count. Rows are written and flushed as each file finishes, so an
+interrupted run keeps what it finished. Text copied from the document (vendor, invoice
+number, bill-to name, reasons) gets a leading `'` in the CSV if it starts with `=`, `+`,
+`-` or `@`, so a spreadsheet shows it instead of running it as a formula. A JSONL file
+from either command can be passed to `invoicex eval --predictions`.
 
 ### HTTP API
 
@@ -171,6 +195,7 @@ dropped: the extracted values are returned either way.
 | tax is 0% to 30% of the subtotal (or line sum) | `tax 300.00 is 31.6% of the subtotal 949.99; expected 0% to 30%` |
 | due date is on or after invoice date | `due date 2026-03-01 is before invoice date 2026-03-04` |
 | dates and amounts can be parsed | `due_date: could not read date 'soon'` |
+| no earlier invoice in the same batch has the same vendor, number and total | `possible duplicate of samples/a.pdf: same vendor, invoice number and total` |
 
 "≈" means within 0.02 in the invoice currency, with two allowances for rounding that
 would otherwise trip the check on long or high-quantity invoices:
@@ -187,6 +212,13 @@ VAT, GST and sales-tax rates sit below 30% almost everywhere; an invoice with a 
 higher rate gets flagged for review. Credit notes, where subtotal and tax are both
 negative, pass the same check. `validate_invoice` takes `tolerance` and `max_tax_rate`
 arguments for callers that need different limits.
+
+The duplicate check runs in `extract DIR` and `batch`, not on single files or the HTTP
+API. Vendor name and invoice number are compared after case-folding and dropping spaces
+and punctuation, so `INV-0042` and `inv 0042` match; the total must be equal. Invoices
+missing any of the three are not compared. The first copy passes and each later copy is
+flagged with the file it repeats, which is the usual accounts-payable rule and lets rows
+be written as each file finishes.
 
 ## Evaluation
 
@@ -264,7 +296,7 @@ no retry loop here. Requests opt into the API's server-side refusal fallback; th
 records which model actually answered.
 
 **Batch runs isolate failures.** Each file is wrapped in its own try block and written to
-the JSONL as soon as it finishes, so a rate limit or an odd file costs one row, not the run.
+the output as soon as it finishes, so a rate limit or an odd file costs one row, not the run.
 
 ## Limitations and next steps
 
@@ -285,6 +317,8 @@ the JSONL as soon as it finishes, so a rate limit or an odd file costs one row, 
   more closely.
 - A bare `$` or `¥` is not mapped to a currency; it fails the currency check so a person
   decides.
+- Duplicate detection only sees the current batch. There is no store of invoices already
+  received or paid, so a repeat of an invoice from last month's run is not caught.
 - The API has no authentication or rate limiting; it is meant to sit behind a gateway.
 
 ## Project layout

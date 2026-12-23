@@ -4,7 +4,7 @@ import sys
 from dataclasses import replace
 from pathlib import Path
 
-from invoicex.batch import BatchRecord, find_documents, run_batch, write_csv
+from invoicex.batch import OUTPUT_SUFFIXES, BatchRecord, find_documents, run_batch, write_csv
 from invoicex.errors import ExtractionError
 from invoicex.evaluate import evaluate, find_labelled_documents, format_report, load_predictions
 from invoicex.extract import InvoiceExtractor
@@ -15,6 +15,13 @@ def directory(value: str) -> Path:
     path = Path(value)
     if not path.is_dir():
         raise argparse.ArgumentTypeError(f"{value} is not a directory")
+    return path
+
+
+def output_file(value: str) -> Path:
+    path = Path(value)
+    if path.suffix.lower() not in OUTPUT_SUFFIXES:
+        raise argparse.ArgumentTypeError(f"{value} must end in .jsonl or .csv")
     return path
 
 
@@ -31,12 +38,25 @@ def build_parser() -> argparse.ArgumentParser:
     )
     sub = parser.add_subparsers(dest="command", required=True)
 
-    p = sub.add_parser("extract", parents=[common], help="extract one invoice and print JSON")
-    p.add_argument("file", type=Path)
+    p = sub.add_parser(
+        "extract", parents=[common], help="extract one invoice, or every invoice in a directory"
+    )
+    p.add_argument("path", type=Path, help="a PDF or image, or a directory of them")
+    p.add_argument(
+        "--out",
+        type=output_file,
+        help="write one row per invoice with its status and reasons (.jsonl or .csv); "
+        "required for a directory",
+    )
 
     p = sub.add_parser("batch", parents=[common], help="extract every invoice in a directory")
     p.add_argument("directory", type=directory)
-    p.add_argument("--out", type=Path, default=Path("results.jsonl"), help="JSONL output path")
+    p.add_argument(
+        "--out",
+        type=output_file,
+        default=Path("results.jsonl"),
+        help="output path, .jsonl or .csv (default: results.jsonl)",
+    )
     p.add_argument("--csv", type=Path, help="also write a one-row-per-invoice CSV")
 
     p = sub.add_parser("eval", parents=[common], help="score extractions against ground truth")
@@ -68,10 +88,35 @@ def print_progress(n: int, total: int, record: BatchRecord) -> None:
     print(f"[{n}/{total}] {name}: {status}", file=sys.stderr)
 
 
+def run_and_report(
+    args: argparse.Namespace, paths: list[Path], out: Path
+) -> tuple[int, list[BatchRecord]]:
+    records = run_batch(make_extractor(args), paths, out_path=out, progress=print_progress)
+    failed = sum(r.error is not None for r in records)
+    review = sum(bool(r.result and r.result.needs_review) for r in records)
+    print(
+        f"{len(records)} files: {len(records) - failed} extracted "
+        f"({review} need review), {failed} failed. Results in {out}",
+        file=sys.stderr,
+    )
+    return (1 if failed else 0), records
+
+
 def cmd_extract(args: argparse.Namespace) -> int:
-    result = make_extractor(args).extract_file(args.file)
-    print(result.model_dump_json(indent=2))
-    return 0
+    if args.out is None:
+        if args.path.is_dir():
+            print("error: --out is required when extracting a directory", file=sys.stderr)
+            return 1
+        result = make_extractor(args).extract_file(args.path)
+        print(result.model_dump_json(indent=2))
+        return 0
+
+    paths = find_documents(args.path) if args.path.is_dir() else [args.path]
+    if not paths:
+        print(f"error: no PDF or image files in {args.path}", file=sys.stderr)
+        return 1
+    code, _ = run_and_report(args, paths, args.out)
+    return code
 
 
 def cmd_batch(args: argparse.Namespace) -> int:
@@ -79,18 +124,10 @@ def cmd_batch(args: argparse.Namespace) -> int:
     if not paths:
         print(f"error: no PDF or image files in {args.directory}", file=sys.stderr)
         return 1
-    records = run_batch(make_extractor(args), paths, jsonl_path=args.out, progress=print_progress)
+    code, records = run_and_report(args, paths, args.out)
     if args.csv:
         write_csv(records, args.csv)
-
-    failed = sum(r.error is not None for r in records)
-    review = sum(bool(r.result and r.result.needs_review) for r in records)
-    print(
-        f"{len(records)} files: {len(records) - failed} extracted "
-        f"({review} need review), {failed} failed. Results in {args.out}",
-        file=sys.stderr,
-    )
-    return 1 if failed else 0
+    return code
 
 
 def cmd_eval(args: argparse.Namespace) -> int:

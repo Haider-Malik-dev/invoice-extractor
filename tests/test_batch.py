@@ -6,10 +6,15 @@ import pytest
 from fakes import MINIMAL_PDF, ROOT, FakeClient, fake_response, raw_invoice
 
 from invoicex import cli
-from invoicex.batch import find_documents, run_batch, write_csv
+from invoicex.batch import find_documents, record_writer, run_batch, write_csv
 from invoicex.errors import LLMError
 from invoicex.extract import InvoiceExtractor
 from invoicex.llm import LLMSettings
+
+
+def read_csv(path: Path) -> list[dict[str, str]]:
+    with path.open(encoding="utf-8", newline="") as fh:
+        return list(csv.DictReader(fh))
 
 
 @pytest.fixture
@@ -34,26 +39,38 @@ def test_one_failure_does_not_stop_the_batch(docs: Path, tmp_path: Path) -> None
 
     paths = find_documents(docs)
     assert [p.name for p in paths] == ["a.pdf", "b.pdf", "c.pdf", "d.pdf"]
-    records = run_batch(extractor, paths, jsonl_path=out)
+    records = run_batch(extractor, paths, out_path=out)
 
     assert [r.error is None for r in records] == [True, False, False, True]
     assert records[1].error == "rate limited"
     assert "bug in some parser" in records[2].error
     assert records[3].result.needs_review
+    assert [r.status for r in records] == ["ok", "failed", "failed", "needs_review"]
 
     lines = [json.loads(line) for line in out.read_text(encoding="utf-8").splitlines()]
     assert len(lines) == 4
+    assert lines[0]["status"] == "ok"
+    assert lines[0]["reasons"] == []
     assert lines[0]["invoice"]["total"] == "541.14"
-    assert lines[1] == {"source": str(paths[1]), "error": "rate limited"}
+    assert lines[1] == {
+        "source": str(paths[1]),
+        "status": "failed",
+        "reasons": ["rate limited"],
+        "model": None,
+        "invoice": None,
+    }
+    assert lines[3]["reasons"][0].startswith("subtotal + tax")
 
     csv_path = tmp_path / "results.csv"
     write_csv(records, csv_path)
-    with csv_path.open(encoding="utf-8") as fh:
-        rows = list(csv.DictReader(fh))
+    rows = read_csv(csv_path)
     assert rows[0]["line_items"] == "2"
-    assert rows[0]["needs_review"] == "False"
-    assert rows[2]["error"].startswith("unexpected error")
-    assert rows[3]["warnings"].startswith("subtotal + tax")
+    assert rows[0]["status"] == "ok"
+    assert rows[0]["reasons"] == ""
+    assert rows[2]["status"] == "failed"
+    assert rows[2]["reasons"].startswith("unexpected error")
+    assert rows[3]["status"] == "needs_review"
+    assert rows[3]["reasons"].startswith("subtotal + tax")
 
 
 def test_cli_batch_exit_code(docs: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -75,3 +92,133 @@ def test_cli_eval_on_handmade_predictions(capsys: pytest.CaptureFixture[str]) ->
     assert "documents: 5" in output
     assert "failed extractions: 1" in output
     assert "had no prediction" in output
+
+
+def test_duplicates_are_flagged_across_the_batch(docs: Path, tmp_path: Path) -> None:
+    client = FakeClient(
+        fake_response(raw_invoice()),
+        fake_response(raw_invoice(invoice_number="INV-2026-0043")),
+        # Same vendor, number and total as a.pdf, written a little differently.
+        fake_response(raw_invoice(vendor_name="HARBORLINE ANALYTICS LLC.", total="541.140")),
+        fake_response(raw_invoice()),
+    )
+    extractor = InvoiceExtractor(client=client, settings=LLMSettings())
+    paths = find_documents(docs)
+    out = tmp_path / "results.jsonl"
+    records = run_batch(extractor, paths, out_path=out)
+
+    assert [r.status for r in records] == ["ok", "ok", "needs_review", "needs_review"]
+    expected = f"possible duplicate of {paths[0]}: same vendor, invoice number and total"
+    assert records[2].reasons == [expected]
+    assert records[3].reasons == [expected]
+    # The file written as the batch ran carries the duplicate warning too.
+    lines = [json.loads(line) for line in out.read_text(encoding="utf-8").splitlines()]
+    assert lines[3]["status"] == "needs_review"
+    assert lines[3]["reasons"] == [expected]
+
+
+def test_duplicate_check_can_be_turned_off(docs: Path) -> None:
+    client = FakeClient(*[fake_response(raw_invoice())] * 4)
+    extractor = InvoiceExtractor(client=client, settings=LLMSettings())
+    records = run_batch(extractor, find_documents(docs), check_duplicates=False)
+    assert {r.status for r in records} == {"ok"}
+
+
+def test_csv_output_neutralises_formulas(docs: Path, tmp_path: Path) -> None:
+    client = FakeClient(
+        fake_response(raw_invoice(vendor_name='=HYPERLINK("http://example.com","x")')),
+        fake_response(
+            raw_invoice(invoice_number="+1-555", bill_to_name="@SUM(A1)", total="-541.14")
+        ),
+    )
+    extractor = InvoiceExtractor(client=client, settings=LLMSettings())
+    out = tmp_path / "results.csv"
+    run_batch(extractor, find_documents(docs)[:2], out_path=out)
+
+    rows = read_csv(out)
+    assert rows[0]["vendor_name"] == """'=HYPERLINK("http://example.com","x")"""
+    assert rows[1]["invoice_number"] == "'+1-555"
+    assert rows[1]["bill_to_name"] == "'@SUM(A1)"
+    # Only text columns are escaped; a negative amount stays a number.
+    assert rows[1]["total"] == "-541.14"
+
+
+def test_record_writer_rejects_other_suffixes(tmp_path: Path) -> None:
+    with pytest.raises(ValueError, match="jsonl or .csv"), record_writer(tmp_path / "out.json"):
+        pass
+
+
+def test_cli_extract_directory_to_csv(
+    docs: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    client = FakeClient(
+        fake_response(raw_invoice()),
+        fake_response(raw_invoice(due_date="2026-03-01", invoice_number="INV-2")),
+        LLMError("server error", 500),
+        fake_response(raw_invoice(invoice_number="INV-3")),
+    )
+    monkeypatch.setattr(cli, "create_client", lambda: client)
+    out = tmp_path / "results.csv"
+
+    code = cli.main(["extract", str(docs), "--out", str(out)])
+
+    assert code == 1  # one file failed
+    rows = read_csv(out)
+    assert [Path(r["source"]).name for r in rows] == ["a.pdf", "b.pdf", "c.pdf", "d.pdf"]
+    assert [r["status"] for r in rows] == ["ok", "needs_review", "failed", "ok"]
+    assert rows[1]["reasons"] == "due date 2026-03-01 is before invoice date 2026-03-04"
+    assert rows[2]["reasons"] == "server error"
+    assert rows[2]["total"] == ""
+
+
+def test_cli_extract_directory_to_jsonl(
+    docs: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    client = FakeClient(*[fake_response(raw_invoice(invoice_number=f"N{n}")) for n in range(4)])
+    monkeypatch.setattr(cli, "create_client", lambda: client)
+    out = tmp_path / "results.jsonl"
+
+    assert cli.main(["extract", str(docs), "--out", str(out)]) == 0
+    lines = [json.loads(line) for line in out.read_text(encoding="utf-8").splitlines()]
+    assert [line["status"] for line in lines] == ["ok"] * 4
+    assert lines[0]["invoice"]["invoice_number"] == "N0"
+
+
+def test_cli_extract_one_file_with_out(
+    docs: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(cli, "create_client", lambda: FakeClient(fake_response(raw_invoice())))
+    out = tmp_path / "one.jsonl"
+    assert cli.main(["extract", str(docs / "a.pdf"), "--out", str(out)]) == 0
+    assert len(out.read_text(encoding="utf-8").splitlines()) == 1
+
+
+def test_cli_extract_one_file_prints_json(
+    docs: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr(cli, "create_client", lambda: FakeClient(fake_response(raw_invoice())))
+    assert cli.main(["extract", str(docs / "a.pdf")]) == 0
+    body = json.loads(capsys.readouterr().out)
+    assert body["invoice"]["total"] == "541.14"
+    assert body["needs_review"] is False
+
+
+def test_cli_extract_directory_needs_out(
+    docs: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    client = FakeClient()
+    monkeypatch.setattr(cli, "create_client", lambda: client)
+    assert cli.main(["extract", str(docs)]) == 1
+    assert "--out is required" in capsys.readouterr().err
+    assert client.calls == []
+
+
+def test_cli_rejects_unknown_output_format(docs: Path, tmp_path: Path) -> None:
+    with pytest.raises(SystemExit) as exc:
+        cli.main(["extract", str(docs), "--out", str(tmp_path / "results.xlsx")])
+    assert exc.value.code == 2
+
+
+def test_cli_extract_empty_directory(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    assert cli.main(["extract", str(tmp_path), "--out", str(tmp_path / "r.csv")]) == 1
+    assert "no PDF or image files" in capsys.readouterr().err

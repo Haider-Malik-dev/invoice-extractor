@@ -2,7 +2,7 @@ from datetime import date
 from decimal import Decimal
 
 from invoicex.schema import Invoice, LineItem
-from invoicex.validate import validate_invoice
+from invoicex.validate import DuplicateChecker, duplicate_key, validate_invoice
 
 
 def make_invoice(**overrides: object) -> Invoice:
@@ -208,3 +208,35 @@ def test_max_tax_rate_is_configurable() -> None:
     invoice = make_invoice(tax=Decimal("380.00"), total=Decimal("1329.99"))
     assert validate_invoice(invoice, max_tax_rate=Decimal("0.40")) == []
     assert len(validate_invoice(invoice)) == 1
+
+
+def test_duplicate_key_folds_case_and_punctuation() -> None:
+    a = make_invoice(vendor_name="Quillfeather Design Ltd.", invoice_number="26/0147")
+    b = make_invoice(vendor_name="QUILLFEATHER DESIGN LTD", invoice_number="26 0147")
+    assert duplicate_key(a) == duplicate_key(b)
+    # Same value, different scale.
+    assert duplicate_key(a) == duplicate_key(make_invoice(total=Decimal("1139.990")))
+
+
+def test_duplicate_key_needs_all_three_fields() -> None:
+    assert duplicate_key(make_invoice(invoice_number=None)) is None
+    assert duplicate_key(make_invoice(vendor_name="  ")) is None
+    assert duplicate_key(make_invoice(total=None)) is None
+
+
+def test_duplicate_checker_flags_later_copies() -> None:
+    checker = DuplicateChecker()
+    original = make_invoice()
+    assert checker.check(original, "a.pdf") == []
+    assert checker.check(make_invoice(invoice_number="26/0148"), "b.pdf") == []
+    assert checker.check(make_invoice(total=Decimal("1139.98")), "c.pdf") == []
+    assert checker.check(make_invoice(vendor_name="Other Ltd"), "d.pdf") == []
+    expected = ["possible duplicate of a.pdf: same vendor, invoice number and total"]
+    assert checker.check(make_invoice(), "e.pdf") == expected
+    assert checker.check(make_invoice(), "f.pdf") == expected
+
+
+def test_duplicate_checker_ignores_incomplete_invoices() -> None:
+    checker = DuplicateChecker()
+    assert checker.check(make_invoice(invoice_number=None), "a.pdf") == []
+    assert checker.check(make_invoice(invoice_number=None), "b.pdf") == []
