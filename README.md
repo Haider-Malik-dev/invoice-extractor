@@ -168,10 +168,25 @@ dropped: the extracted values are returned either way.
 | quantity × unit price ≈ amount, where all three are printed | `line 2: quantity x unit_price = 99.99 but amount is 109.99` |
 | line items sum ≈ subtotal | `line items sum to 949.99 but subtotal is 900.00` |
 | subtotal + tax ≈ total (line sum stands in for a missing subtotal) | `subtotal + tax = 1139.99 but total is 1200.00` |
-| due date is not before invoice date | `due date 2026-03-01 is before invoice date 2026-03-04` |
+| tax is 0% to 30% of the subtotal (or line sum) | `tax 300.00 is 31.6% of the subtotal 949.99; expected 0% to 30%` |
+| due date is on or after invoice date | `due date 2026-03-01 is before invoice date 2026-03-04` |
 | dates and amounts can be parsed | `due_date: could not read date 'soon'` |
 
-"≈" means within 0.02 in the invoice currency, which absorbs per-line rounding.
+"≈" means within 0.02 in the invoice currency, with two allowances for rounding that
+would otherwise trip the check on long or high-quantity invoices:
+
+- a unit price printed to the cent can be up to half a cent off the real price, so the
+  line check also allows half a unit of the price's last decimal place per unit
+  (1000 × 0.33 against an amount of 333.33 passes; 1000 × 0.330 does not)
+- a subtotal computed before each line was rounded can be off by half a cent per line,
+  so the subtotal check allows the larger of 0.02 and 0.005 per line
+
+The tax-rate ceiling catches a subtotal or total read into the tax field. It is not a
+check against the vendor's actual rate: the schema has no tax rate or country. Standard
+VAT, GST and sales-tax rates sit below 30% almost everywhere; an invoice with a genuine
+higher rate gets flagged for review. Credit notes, where subtotal and tax are both
+negative, pass the same check. `validate_invoice` takes `tolerance` and `max_tax_rate`
+arguments for callers that need different limits.
 
 ## Evaluation
 
@@ -262,7 +277,12 @@ the JSONL as soon as it finishes, so a rate limit or an odd file costs one row, 
   payment terms or bank details.
 - Line-item alignment in the evaluator is greedy, not an optimal assignment. With the line
   counts on invoices this gives the same pairs in practice.
-- The 0.02 tolerance is absolute. Very long invoices that round each line can trip it.
+- Tolerances are absolute amounts in the invoice currency, not scaled to its minor
+  unit, so 0.02 is effectively exact for JPY. The rounding allowances assume prices
+  printed to at least the cent.
+- The tax check only bounds the overall rate. With no per-line tax or tax rate in the
+  schema, an invoice mixing rates (or charging a rate above 30%) can't be checked
+  more closely.
 - A bare `$` or `¥` is not mapped to a currency; it fails the currency check so a person
   decides.
 - The API has no authentication or rate limiting; it is meant to sit behind a gateway.

@@ -103,3 +103,108 @@ def test_empty_invoice_reports_everything_missing() -> None:
         "missing currency",
         "no line items",
     ]
+
+
+def test_due_date_on_invoice_date_is_accepted() -> None:
+    # "Due on receipt" invoices print the same date twice.
+    assert validate_invoice(make_invoice(due_date=date(2026, 3, 4))) == []
+
+
+def test_due_date_check_skipped_when_a_date_is_missing() -> None:
+    assert validate_invoice(make_invoice(due_date=None)) == []
+    assert validate_invoice(make_invoice(invoice_date=None)) == ["missing invoice_date"]
+
+
+def test_rounded_unit_price_is_not_a_line_mismatch() -> None:
+    # 1000 units at a printed 0.33 that is really 0.33333...
+    item = LineItem(
+        description="Labels",
+        quantity=Decimal(1000),
+        unit_price=Decimal("0.33"),
+        amount=Decimal("333.33"),
+    )
+    invoice = make_invoice(
+        line_items=[item], subtotal=Decimal("333.33"), tax=None, total=Decimal("333.33")
+    )
+    assert validate_invoice(invoice) == []
+
+
+def test_finer_unit_price_gets_a_tighter_allowance() -> None:
+    # A price printed to three places can only be off by 0.0005 per unit.
+    item = LineItem(
+        description="Labels",
+        quantity=Decimal(1000),
+        unit_price=Decimal("0.330"),
+        amount=Decimal("333.33"),
+    )
+    invoice = make_invoice(
+        line_items=[item], subtotal=Decimal("333.33"), tax=None, total=Decimal("333.33")
+    )
+    assert validate_invoice(invoice) == [
+        "line 1: quantity x unit_price = 330.00 but amount is 333.33"
+    ]
+
+
+def test_line_check_skips_lines_without_all_three_numbers() -> None:
+    items = make_invoice().line_items
+    items[0] = items[0].model_copy(update={"quantity": None})
+    assert validate_invoice(make_invoice(line_items=items)) == []
+
+
+def test_subtotal_tolerance_grows_with_line_count() -> None:
+    # Twelve lines each rounded down by up to half a cent: 0.05 off is plausible.
+    items = [LineItem(description=f"Item {n}", amount=Decimal("10.00")) for n in range(12)]
+    ok = make_invoice(
+        line_items=items, subtotal=Decimal("120.05"), tax=None, total=Decimal("120.05")
+    )
+    assert validate_invoice(ok) == []
+
+    off = make_invoice(
+        line_items=items, subtotal=Decimal("120.10"), tax=None, total=Decimal("120.10")
+    )
+    assert validate_invoice(off) == ["line items sum to 120.00 but subtotal is 120.10"]
+
+
+def test_plausible_tax_rates_pass() -> None:
+    assert validate_invoice(make_invoice(tax=Decimal("0"), total=Decimal("949.99"))) == []
+    # 30% exactly is at the ceiling, not over it.
+    assert validate_invoice(make_invoice(tax=Decimal("285.00"), total=Decimal("1234.99"))) == []
+
+
+def test_tax_rate_above_ceiling() -> None:
+    warnings = validate_invoice(make_invoice(tax=Decimal("300.00"), total=Decimal("1249.99")))
+    assert warnings == ["tax 300.00 is 31.6% of the subtotal 949.99; expected 0% to 30%"]
+
+
+def test_total_read_into_tax_field() -> None:
+    warnings = validate_invoice(make_invoice(tax=Decimal("1139.99")))
+    assert "tax 1139.99 is 120.0% of the subtotal 949.99; expected 0% to 30%" in warnings
+
+
+def test_negative_tax_on_a_normal_invoice() -> None:
+    warnings = validate_invoice(make_invoice(tax=Decimal("-10.00"), total=Decimal("939.99")))
+    assert warnings == ["tax -10.00 is -1.1% of the subtotal 949.99; expected 0% to 30%"]
+
+
+def test_tax_rate_uses_line_sum_without_subtotal() -> None:
+    warnings = validate_invoice(
+        make_invoice(subtotal=None, tax=Decimal("500.00"), total=Decimal("1449.99"))
+    )
+    assert warnings == ["tax 500.00 is 52.6% of the line items 949.99; expected 0% to 30%"]
+
+
+def test_credit_note_tax_rate() -> None:
+    item = LineItem(description="Refund", amount=Decimal("-100.00"))
+    invoice = make_invoice(
+        line_items=[item],
+        subtotal=Decimal("-100.00"),
+        tax=Decimal("-20.00"),
+        total=Decimal("-120.00"),
+    )
+    assert validate_invoice(invoice) == []
+
+
+def test_max_tax_rate_is_configurable() -> None:
+    invoice = make_invoice(tax=Decimal("380.00"), total=Decimal("1329.99"))
+    assert validate_invoice(invoice, max_tax_rate=Decimal("0.40")) == []
+    assert len(validate_invoice(invoice)) == 1

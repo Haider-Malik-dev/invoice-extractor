@@ -13,6 +13,14 @@ from invoicex.schema import Invoice
 # Two cents absorbs per-line rounding on typical invoices without hiding real errors.
 DEFAULT_TOLERANCE = Decimal("0.02")
 
+# The most a value printed to the cent can differ from the unrounded figure behind it.
+HALF_CENT = Decimal("0.005")
+
+# Standard VAT, GST and sales-tax rates are below 30% almost everywhere. A rate above
+# this is far more likely to be a misread (a subtotal or total in the tax field) than
+# real; a genuine special rate costs a review, not data.
+MAX_TAX_RATE = Decimal("0.30")
+
 REQUIRED_FIELDS = ("vendor_name", "invoice_number", "invoice_date", "total")
 
 
@@ -20,7 +28,28 @@ def _close(a: Decimal, b: Decimal, tolerance: Decimal) -> bool:
     return abs(a - b) <= tolerance
 
 
-def validate_invoice(invoice: Invoice, tolerance: Decimal = DEFAULT_TOLERANCE) -> list[str]:
+def _unit_price_rounding(quantity: Decimal, unit_price: Decimal) -> Decimal:
+    """How far quantity x unit_price can drift from the line amount because the printed
+    unit price was rounded: half a unit in its last decimal place (cents or finer), per
+    unit. 1000 x 0.33 against an amount of 333.33 is a rounded price, not a misread."""
+    exponent = unit_price.as_tuple().exponent
+    places = min(exponent, -2) if isinstance(exponent, int) else -2
+    return abs(quantity) * Decimal(5).scaleb(places - 1)
+
+
+def _implausible_tax(tax: Decimal, base: Decimal, tolerance: Decimal, max_rate: Decimal) -> bool:
+    # Signs are compared rather than assumed, so a credit note (negative base and
+    # negative tax) passes the same check as an ordinary invoice.
+    if tax * base < 0:
+        return abs(tax) > tolerance
+    return abs(tax) > abs(base) * max_rate + tolerance
+
+
+def validate_invoice(
+    invoice: Invoice,
+    tolerance: Decimal = DEFAULT_TOLERANCE,
+    max_tax_rate: Decimal = MAX_TAX_RATE,
+) -> list[str]:
     warnings = [f"missing {name}" for name in REQUIRED_FIELDS if getattr(invoice, name) is None]
 
     if invoice.currency is None:
@@ -35,7 +64,8 @@ def validate_invoice(invoice: Invoice, tolerance: Decimal = DEFAULT_TOLERANCE) -
         if item.quantity is None or item.unit_price is None or item.amount is None:
             continue
         expected = item.quantity * item.unit_price
-        if not _close(expected, item.amount, tolerance):
+        allowed = tolerance + _unit_price_rounding(item.quantity, item.unit_price)
+        if not _close(expected, item.amount, allowed):
             warnings.append(
                 f"line {n}: quantity x unit_price = {expected:.2f} but amount is {item.amount}"
             )
@@ -43,7 +73,13 @@ def validate_invoice(invoice: Invoice, tolerance: Decimal = DEFAULT_TOLERANCE) -
     amounts = [item.amount for item in invoice.line_items]
     line_sum = sum(amounts, Decimal(0)) if amounts and None not in amounts else None
     subtotal = invoice.subtotal
-    if line_sum is not None and subtotal is not None and not _close(line_sum, subtotal, tolerance):
+    # A subtotal computed before each line was rounded can be off by half a cent per line.
+    sum_tolerance = max(tolerance, HALF_CENT * len(amounts))
+    if (
+        line_sum is not None
+        and subtotal is not None
+        and not _close(line_sum, subtotal, sum_tolerance)
+    ):
         warnings.append(f"line items sum to {line_sum} but subtotal is {subtotal}")
 
     # Some invoices print no subtotal; the line items stand in for it.
@@ -52,6 +88,14 @@ def validate_invoice(invoice: Invoice, tolerance: Decimal = DEFAULT_TOLERANCE) -
         expected_total = base + (invoice.tax or Decimal(0))
         if not _close(expected_total, invoice.total, tolerance):
             warnings.append(f"subtotal + tax = {expected_total} but total is {invoice.total}")
+
+    tax = invoice.tax
+    if tax is not None and base and _implausible_tax(tax, base, tolerance, max_tax_rate):
+        label = "subtotal" if subtotal is not None else "line items"
+        warnings.append(
+            f"tax {tax} is {tax / base:.1%} of the {label} {base}; "
+            f"expected 0% to {max_tax_rate:.0%}"
+        )
 
     if invoice.invoice_date and invoice.due_date and invoice.due_date < invoice.invoice_date:
         warnings.append(
