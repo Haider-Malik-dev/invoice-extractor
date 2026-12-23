@@ -278,6 +278,15 @@ in case the model echoes the printed format, and anything they can't read become
 warning. An amount field holding more than one number (`1,234.56 (2 items)`) counts as
 unreadable: picking one would hide the problem.
 
+The parsers have property-based tests (Hypothesis) as well as examples. They generate
+amounts and dates, print them the ways invoices do (eight number layouts, currency marks
+before and after, seven ways of writing a negative, padded and unpadded dates, ordinals,
+upper and lower case) and check that the value reads back exactly; on arbitrary text they
+check that the only failure is a `ValueError`, which becomes a warning. They caught three
+bugs in the amount parser, now fixed: a currency mark ending in a dot (`Rs. 450.00`) read
+as 45000, a minus after the symbol (`$-50.00`) was dropped, and `0,125` or `1234,567` was
+read as thousands.
+
 **Validate in code instead of trusting the model.** Extraction errors are usually misreads:
 a dropped digit, a swapped column. Arithmetic catches most of them because the numbers on
 an invoice are redundant. The prompt tells the model not to calculate values that aren't
@@ -314,12 +323,12 @@ the output as soon as it finishes, so a rate limit or an odd file costs one row,
   unit, so 0.02 is effectively exact for JPY. The rounding allowances assume prices
   printed to at least the cent.
 - The tax check only bounds the overall rate. With no per-line tax or tax rate in the
-  schema, an invoice mixing rates (or charging a rate above 30%) can't be checked
-  more closely.
+  schema, an invoice that mixes rates can't be checked line by line, and a genuine rate
+  above 30% is flagged.
 - A bare `$` or `¥` is not mapped to a currency; it fails the currency check so a person
   decides.
-- `1.234` is read as a decimal and `1,234` as a thousand and more; there is no way to
-  tell from the string alone. The prompt asks the model for plain decimals, so this only
+- `1.234` is read as 1.234 and `1,234` as 1234; there is no way to tell from the string
+  alone. The prompt asks the model for plain decimals, so this only
   matters when it echoes the printed format.
 - Duplicate detection only sees the current batch. There is no store of invoices already
   received or paid, so a repeat of an invoice from last month's run is not caught.
@@ -332,7 +341,7 @@ src/invoicex/       package (CLI entry point: invoicex)
 scripts/            make_samples.py, the synthetic data generator
 samples/            generated PDFs, PNGs and ground-truth JSON
 examples/           hand-edited predictions for trying the evaluator offline
-tests/              pytest suite with a fake Anthropic client
+tests/              pytest suite with a fake Anthropic client and Hypothesis property tests
 ```
 
 ## License
