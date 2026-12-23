@@ -31,6 +31,15 @@ from invoicex.schema import RawInvoice
         ("(50.00)", "-50.00"),
         ("50.00-", "-50.00"),
         ("−19.99", "-19.99"),
+        ("$-50.00", "-50.00"),
+        ("USD -50.00", "-50.00"),
+        ("($50.00)", "-50.00"),
+        ("Rs. 450.00", "450.00"),
+        ("Fr. 1'234.50", "1234.50"),
+        ("1,234.56 Rs.", "1234.56"),
+        ("0,125", "0.125"),
+        ("1234,567", "1234.567"),
+        (".50", "0.50"),
     ],
 )
 def test_parse_amount(text: str, expected: str) -> None:
@@ -44,7 +53,7 @@ def test_parse_amount_empty_and_numbers() -> None:
     assert parse_amount(0.1) == Decimal("0.1")
 
 
-@pytest.mark.parametrize("text", ["N/A", "see attached", "--"])
+@pytest.mark.parametrize("text", ["N/A", "see attached", "--", "1,234.56 (2 items)", "12,50 / 3"])
 def test_parse_amount_rejects_text(text: str) -> None:
     with pytest.raises(ValueError):
         parse_amount(text)

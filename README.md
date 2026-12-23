@@ -275,7 +275,8 @@ is still validated with Pydantic in case the API or SDK behaves differently than
 plain decimals because the model can see that a vendor is in the UK and read `04/03/2026`
 as 4 March; a parser in Python can't. The Python parsers accept common variants anyway,
 in case the model echoes the printed format, and anything they can't read becomes a
-warning.
+warning. An amount field holding more than one number (`1,234.56 (2 items)`) counts as
+unreadable: picking one would hide the problem.
 
 **Validate in code instead of trusting the model.** Extraction errors are usually misreads:
 a dropped digit, a swapped column. Arithmetic catches most of them because the numbers on
@@ -317,6 +318,9 @@ the output as soon as it finishes, so a rate limit or an odd file costs one row,
   more closely.
 - A bare `$` or `¥` is not mapped to a currency; it fails the currency check so a person
   decides.
+- `1.234` is read as a decimal and `1,234` as a thousand and more; there is no way to
+  tell from the string alone. The prompt asks the model for plain decimals, so this only
+  matters when it echoes the printed format.
 - Duplicate detection only sees the current batch. There is no store of invoices already
   received or paid, so a repeat of an invoice from last month's run is not caught.
 - The API has no authentication or rate limiting; it is meant to sit behind a gateway.

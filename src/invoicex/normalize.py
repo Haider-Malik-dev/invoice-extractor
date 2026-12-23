@@ -81,10 +81,16 @@ def parse_amount(value: str | int | float | Decimal | None) -> Decimal | None:
     text = value.strip().replace("−", "-")
     if not text:
         return None
-    negative = text.startswith("-") or text.endswith("-") or (text[0] + text[-1] == "()")
-    digits = re.sub(r"[^\d.,]", "", text)
-    if not any(ch.isdigit() for ch in digits):
+    matches = list(_NUMBER.finditer(text))
+    if not matches:
         raise ValueError(f"no digits in amount: {value!r}")
+    if len(matches) > 1:
+        raise ValueError(f"more than one number in amount: {value!r}")
+    match = matches[0]
+    before, after = text[: match.start()], text[match.end() :]
+    # The sign can sit before or after a currency mark: -$5, $-5, USD -5, ($5), 5-.
+    negative = "-" in before or after.rstrip().endswith("-") or ("(" in before and ")" in after)
+    digits = re.sub(r"[^\d.,]", "", match.group())
     try:
         number = Decimal(_strip_grouping(digits))
     except InvalidOperation as exc:
@@ -92,18 +98,29 @@ def parse_amount(value: str | int | float | Decimal | None) -> Decimal | None:
     return -number if negative else number
 
 
+# One number: digits with any grouping marks between them, plus a leading decimal point
+# (".50") unless it ends a word, as in "Rs.450" or "Fr. 1'234.50".
+_NUMBER = re.compile(r"(?:(?<![^\W\d_])[.,])?\d(?:[\d.,'’\s]*\d)?")
+
+# A leading thousands group: one to three digits, not starting with zero.
+_LEADING_GROUP = re.compile(r"[1-9]\d{0,2}")
+
+
 def _strip_grouping(digits: str) -> str:
     """Remove thousands separators and make '.' the decimal point.
 
     If both '.' and ',' appear, whichever comes last is the decimal separator. A lone
-    comma followed by exactly three digits is read as grouping ("1,234"), otherwise as
-    a decimal comma ("12,50"). A lone dot is always a decimal point.
+    comma followed by exactly three digits is read as grouping ("1,234") when what comes
+    before it could be a leading group, otherwise as a decimal comma ("12,50", "0,125",
+    "1234,567"). A lone dot is always a decimal point.
     """
     last_dot, last_comma = digits.rfind("."), digits.rfind(",")
     if last_dot >= 0 and last_comma >= 0:
         decimal_sep = "." if last_dot > last_comma else ","
     elif last_comma >= 0:
-        is_decimal = digits.count(",") == 1 and len(digits) - last_comma - 1 != 3
+        whole, fraction = digits[:last_comma], digits[last_comma + 1 :]
+        is_grouping = len(fraction) == 3 and bool(_LEADING_GROUP.fullmatch(whole))
+        is_decimal = digits.count(",") == 1 and not is_grouping
         decimal_sep = "," if is_decimal else None
     elif digits.count(".") == 1:
         decimal_sep = "."
