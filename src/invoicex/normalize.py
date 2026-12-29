@@ -90,10 +90,9 @@ def parse_amount(value: str | int | float | Decimal | None) -> Decimal | None:
     before, after = text[: match.start()], text[match.end() :]
     # The sign can sit before or after a currency mark: -$5, $-5, USD -5, ($5), 5-.
     negative = "-" in before or after.rstrip().endswith("-") or ("(" in before and ")" in after)
-    digits = re.sub(r"[^\d.,]", "", match.group())
     try:
-        number = Decimal(_strip_grouping(digits))
-    except InvalidOperation as exc:
+        number = Decimal(_strip_grouping(match.group()))
+    except (ValueError, InvalidOperation) as exc:
         raise ValueError(f"unrecognised amount: {value!r}") from exc
     return -number if negative else number
 
@@ -105,6 +104,10 @@ _NUMBER = re.compile(r"(?:(?<![^\W\d_])[.,])?\d(?:[\d.,'’\s]*\d)?")
 # A leading thousands group: one to three digits, not starting with zero.
 _LEADING_GROUP = re.compile(r"[1-9]\d{0,2}")
 
+# Grouped digits: the same mark throughout and three digits in the last group. The groups
+# in between can have two, for Indian grouping ("12,34,567").
+_GROUPED = re.compile(r"[1-9]\d{0,2}([., ])(?:\d{2,3}\1)*\d{3}")
+
 
 def _strip_grouping(digits: str) -> str:
     """Remove thousands separators and make '.' the decimal point.
@@ -113,7 +116,12 @@ def _strip_grouping(digits: str) -> str:
     comma followed by exactly three digits is read as grouping ("1,234") when what comes
     before it could be a leading group, otherwise as a decimal comma ("12,50", "0,125",
     "1234,567"). A lone dot is always a decimal point.
+
+    Raises ValueError if what is left doesn't look like grouping, which usually means two
+    numbers in one field ("100.00 200.00").
     """
+    digits = re.sub(r"\s*([.,])\s*", r"\1", digits)  # "1 234, 56"
+    digits = re.sub(r"['’\s]+", " ", digits)
     last_dot, last_comma = digits.rfind("."), digits.rfind(",")
     if last_dot >= 0 and last_comma >= 0:
         decimal_sep = "." if last_dot > last_comma else ","
@@ -127,10 +135,10 @@ def _strip_grouping(digits: str) -> str:
     else:
         decimal_sep = None
 
-    if decimal_sep is None:
-        return digits.replace(",", "").replace(".", "")
-    whole, _, fraction = digits.rpartition(decimal_sep)
-    return whole.replace(",", "").replace(".", "") + "." + fraction
+    whole, point, fraction = digits.rpartition(decimal_sep) if decimal_sep else (digits, "", "")
+    if " " in fraction or not (_GROUPED.fullmatch(whole) or re.fullmatch(r"\d*", whole)):
+        raise ValueError(f"not a single number: {digits!r}")
+    return re.sub(r"[., ]", "", whole) + ("." if point else "") + fraction
 
 
 def normalize_currency(value: str | None) -> str | None:

@@ -46,6 +46,11 @@ def test_parse_amount(text: str, expected: str) -> None:
     assert parse_amount(text) == Decimal(expected)
 
 
+@pytest.mark.parametrize("text", ["3", "1234", "12.50", "1234.560"])
+def test_parse_amount_keeps_the_printed_precision(text: str) -> None:
+    assert str(parse_amount(text)) == text
+
+
 def test_parse_amount_empty_and_numbers() -> None:
     assert parse_amount(None) is None
     assert parse_amount("  ") is None
@@ -57,6 +62,21 @@ def test_parse_amount_empty_and_numbers() -> None:
 def test_parse_amount_rejects_text(text: str) -> None:
     with pytest.raises(ValueError):
         parse_amount(text)
+
+
+@pytest.mark.parametrize(
+    "text", ["100.00 200.00", "2 10.00", "12.50\n25.00", "12.50 25", "1.234.56", "1,2,3", "0 500"]
+)
+def test_parse_amount_rejects_digits_that_are_not_one_number(text: str) -> None:
+    # A space used to count as grouping wherever it was, so "100.00 200.00" was read as
+    # 1000020000 with no warning.
+    with pytest.raises(ValueError):
+        parse_amount(text)
+
+
+@pytest.mark.parametrize("text", ["1 234, 56", "1 234 ,56", "1 234,56"])
+def test_parse_amount_ignores_spaces_around_the_decimal_mark(text: str) -> None:
+    assert parse_amount(text) == Decimal("1234.56")
 
 
 @pytest.mark.parametrize(

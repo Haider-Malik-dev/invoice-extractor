@@ -9,6 +9,7 @@ from collections.abc import Callable
 from datetime import date
 from decimal import Decimal
 
+import pytest
 from hypothesis import example, given
 from hypothesis import strategies as st
 
@@ -80,6 +81,13 @@ SUFFIXES = ("", " €", " EUR", " zł", " kr", " Rs.", " CHF")
 def test_formatted_amounts_round_trip(amount: int, style: str, prefix: str, suffix: str) -> None:
     text = prefix + styled(amount, style) + suffix
     assert parse_amount(text) == Decimal(amount).scaleb(-2), text
+
+
+@given(cents, cents, st.sampled_from(STYLES), st.sampled_from((" ", "  ", "\n")))
+@example(10000, 20000, "plain", " ")
+def test_two_amounts_are_never_read_as_one(first: int, second: int, style: str, gap: str) -> None:
+    with pytest.raises(ValueError):
+        parse_amount(styled(first, style) + gap + styled(second, style))
 
 
 NEGATIVE_FORMS = (
