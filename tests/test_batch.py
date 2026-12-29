@@ -1,5 +1,7 @@
 import csv
+import io
 import json
+import sys
 from pathlib import Path
 
 import pytest
@@ -217,6 +219,20 @@ def test_cli_extract_one_file_prints_json(
     body = json.loads(capsys.readouterr().out)
     assert body["invoice"]["total"] == "541.14"
     assert body["needs_review"] is False
+
+
+def test_redirected_json_is_utf8(docs: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    # On Windows, `invoicex extract a.pdf > a.json` gives Python a cp1252 stdout. That used to
+    # crash on a name like this one, after the API call had been paid for.
+    client = FakeClient(fake_response(raw_invoice(vendor_name="Drukarnia Łódź")))
+    monkeypatch.setattr(cli, "create_client", lambda: client)
+    written = io.BytesIO()
+    monkeypatch.setattr(sys, "stdout", io.TextIOWrapper(written, encoding="cp1252"))
+
+    assert cli.main(["extract", str(docs / "a.pdf")]) == 0
+    sys.stdout.flush()
+    result = json.loads(written.getvalue().decode("utf-8"))
+    assert result["invoice"]["vendor_name"] == "Drukarnia Łódź"
 
 
 def test_cli_extract_directory_needs_out(
