@@ -34,9 +34,17 @@ CSV_FIELDS = (
     "total",
 )
 
-# Columns copied from the document. A vendor name like "=HYPERLINK(...)" would run as a
-# formula when the CSV is opened in a spreadsheet, so these get a leading quote.
-_FREE_TEXT_FIELDS = ("vendor_name", "invoice_number", "bill_to_name", "reasons")
+# Columns copied from the document or its file name. A vendor name like "=HYPERLINK(...)"
+# would run as a formula when the CSV is opened in a spreadsheet, so these get a leading
+# quote. Currency is here because a code that isn't recognised is kept as it was read.
+_FREE_TEXT_FIELDS = (
+    "source",
+    "reasons",
+    "vendor_name",
+    "invoice_number",
+    "currency",
+    "bill_to_name",
+)
 _FORMULA_PREFIXES = ("=", "+", "-", "@", "\t", "\r")
 
 

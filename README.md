@@ -92,10 +92,11 @@ Every row has the same keys whether or not the file was extracted:
 
 The CSV has `source`, `status`, `reasons` (joined with `; `), the header fields, and
 `line_items` as a count. Rows are written and flushed as each file finishes, so an
-interrupted run keeps what it finished. Text copied from the document (vendor, invoice
-number, bill-to name, reasons) gets a leading `'` in the CSV if it starts with `=`, `+`,
-`-` or `@`, so a spreadsheet shows it instead of running it as a formula. A JSONL file
-from either command can be passed to `invoicex eval --predictions`.
+interrupted run keeps what it finished. File names and text copied from the document
+(vendor, invoice number, currency, bill-to name, reasons) get a leading `'` in the CSV if
+they start with `=`, `+`, `-` or `@`, so a spreadsheet shows them instead of running them
+as a formula. A JSONL file from either command can be passed to
+`invoicex eval --predictions`.
 
 ### HTTP API
 

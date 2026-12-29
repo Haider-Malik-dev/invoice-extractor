@@ -143,6 +143,22 @@ def test_csv_output_neutralises_formulas(docs: Path, tmp_path: Path) -> None:
     assert rows[1]["total"] == "-541.14"
 
 
+def test_csv_output_neutralises_formulas_in_file_names_and_currency(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # `extract .` gives bare file names, and an unknown currency is kept as printed.
+    monkeypatch.chdir(tmp_path)
+    Path("=1+1.pdf").write_bytes(MINIMAL_PDF)
+    client = FakeClient(fake_response(raw_invoice(currency='=HYPERLINK("HTTP://EXAMPLE.COM")')))
+    extractor = InvoiceExtractor(client=client, settings=LLMSettings())
+    out = tmp_path / "results.csv"
+    run_batch(extractor, find_documents(Path(".")), out_path=out)
+
+    [row] = read_csv(out)
+    assert row["source"] == "'=1+1.pdf"
+    assert row["currency"] == """'=HYPERLINK("HTTP://EXAMPLE.COM")"""
+
+
 def test_record_writer_rejects_other_suffixes(tmp_path: Path) -> None:
     with pytest.raises(ValueError, match="jsonl or .csv"), record_writer(tmp_path / "out.json"):
         pass
