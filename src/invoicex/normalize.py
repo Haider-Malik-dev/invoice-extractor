@@ -78,7 +78,7 @@ def parse_amount(value: str | int | float | Decimal | None) -> Decimal | None:
     if isinstance(value, int | float):
         return Decimal(str(value))
 
-    text = value.strip().replace("−", "-")
+    text = _MINUS.sub("-", value.strip())
     if not text:
         return None
     matches = list(_NUMBER.finditer(text))
@@ -88,14 +88,20 @@ def parse_amount(value: str | int | float | Decimal | None) -> Decimal | None:
         raise ValueError(f"more than one number in amount: {value!r}")
     match = matches[0]
     before, after = text[: match.start()], text[match.end() :]
-    # The sign can sit before or after a currency mark: -$5, $-5, USD -5, ($5), 5-.
-    negative = "-" in before or after.rstrip().endswith("-") or ("(" in before and ")" in after)
+    # The sign can sit before or after a currency mark: -$5, $-5, USD -5, ($5), 5-. A dash
+    # after a decimal mark stands for zero cents instead: "50,-", "CHF 50.-".
+    minus_after = after.rstrip().endswith("-") and not re.match(r"\s*[.,]\s*-", after)
+    negative = "-" in before or minus_after or ("(" in before and ")" in after)
     try:
         number = Decimal(_strip_grouping(match.group()))
     except (ValueError, InvalidOperation) as exc:
         raise ValueError(f"unrecognised amount: {value!r}") from exc
     return -number if negative else number
 
+
+# Dashes printed as a minus sign: hyphens, figure dash, en dash and the real minus. The em
+# dash is left out because it is mostly used to separate text.
+_MINUS = re.compile("[\u2010-\u2013\u2212\uff0d]")
 
 # One number: digits with any grouping marks between them, plus a leading decimal point
 # (".50") unless it ends a word, as in "Rs.450" or "Fr. 1'234.50".

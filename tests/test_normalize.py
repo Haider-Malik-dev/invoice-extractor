@@ -51,6 +51,24 @@ def test_parse_amount_keeps_the_printed_precision(text: str) -> None:
     assert str(parse_amount(text)) == text
 
 
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("–50.00", "-50.00"),  # en dash, common in typeset documents
+        ("€ –50.00", "-50.00"),
+        ("50.00–", "-50.00"),
+        ("‑50.00", "-50.00"),  # non-breaking hyphen
+        ("50,-", "50"),  # a dash in place of the cents is not a sign
+        ("CHF 50.–", "50"),
+        ("kr 1 250,-", "1250"),
+        ("50,- €", "50"),
+        ("-50,-", "-50"),
+    ],
+)
+def test_parse_amount_tells_minus_signs_from_other_dashes(text: str, expected: str) -> None:
+    assert parse_amount(text) == Decimal(expected)
+
+
 def test_parse_amount_empty_and_numbers() -> None:
     assert parse_amount(None) is None
     assert parse_amount("  ") is None

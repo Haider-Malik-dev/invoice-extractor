@@ -280,7 +280,7 @@ unreadable: picking one would hide the problem.
 
 The parsers have property-based tests (Hypothesis) as well as examples. They generate
 amounts and dates, print them the ways invoices do (eight number layouts, currency marks
-before and after, seven ways of writing a negative, padded and unpadded dates, ordinals,
+before and after, eight ways of writing a negative, padded and unpadded dates, ordinals,
 upper and lower case) and check that the value reads back exactly; on arbitrary text they
 check that the only failure is a `ValueError`, which becomes a warning. They caught three
 bugs in the amount parser, now fixed: a currency mark ending in a dot (`Rs. 450.00`) read
