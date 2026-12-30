@@ -3,6 +3,9 @@ from datetime import date
 from decimal import Decimal
 from pathlib import Path
 
+import pytest
+
+from invoicex.errors import InputError
 from invoicex.evaluate import (
     EvalReport,
     align_line_items,
@@ -126,3 +129,34 @@ def test_evaluate_from_predictions_file(tmp_path: Path) -> None:
     table = format_report(report)
     assert "overall" in table
     assert "50.0%" in table
+
+
+@pytest.mark.parametrize(
+    ("text", "message"),
+    [
+        ("source,status\na.pdf,ok\n", "line 1: not a batch result"),  # results.csv by mistake
+        ('{\n  "source": "a.pdf"\n}\n', "line 1: not a batch result"),  # output of one extract
+        ('{"source": "a.pdf"}\n\n[1, 2]\n', "line 3: not a batch result"),
+        ('{"invoice": null}\n', "line 1: not a batch result"),
+        ('{"source": "a.pdf", "invoice": {"total": "x"}}\n', "line 1: the invoice has 1 invalid"),
+    ],
+)
+def test_unusable_predictions_file_is_explained(tmp_path: Path, text: str, message: str) -> None:
+    path = tmp_path / "predictions"
+    path.write_text(text, encoding="utf-8")
+    with pytest.raises(InputError, match=message):
+        load_predictions(path)
+
+
+def test_predictions_file_in_another_encoding_is_explained(tmp_path: Path) -> None:
+    path = tmp_path / "predictions.jsonl"
+    path.write_text('{"source": "a.pdf"}', encoding="utf-16")
+    with pytest.raises(InputError, match="is not UTF-8 text"):
+        load_predictions(path)
+
+
+def test_line_separator_inside_a_name_does_not_end_the_record(tmp_path: Path) -> None:
+    path = tmp_path / "predictions.jsonl"
+    record = {"source": "a.pdf", "invoice": {"vendor_name": "Acme\u2028Supplies"}}
+    path.write_text(json.dumps(record, ensure_ascii=False) + "\n", encoding="utf-8")
+    assert load_predictions(path)["a.pdf"].vendor_name == "Acme\u2028Supplies"

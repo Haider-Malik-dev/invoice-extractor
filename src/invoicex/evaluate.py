@@ -7,6 +7,9 @@ from decimal import Decimal
 from difflib import SequenceMatcher
 from pathlib import Path
 
+from pydantic import ValidationError
+
+from invoicex.errors import InputError
 from invoicex.extract import SUPPORTED_SUFFIXES
 from invoicex.schema import Invoice, LineItem
 
@@ -172,15 +175,30 @@ def load_invoice(path: Path) -> Invoice:
 
 def load_predictions(path: Path) -> dict[str, Invoice | None]:
     """Read a batch JSONL file, keyed by file name. Error records map to None."""
+    try:
+        # Not splitlines(): it would also cut a record at a U+2028 inside a printed name.
+        lines = path.read_text(encoding="utf-8").split("\n")
+    except UnicodeDecodeError as exc:
+        raise InputError(f"{path} is not UTF-8 text") from exc
+
     predictions: dict[str, Invoice | None] = {}
-    with path.open(encoding="utf-8") as fh:
-        for line in fh:
-            if not line.strip():
-                continue
+    for number, line in enumerate(lines, start=1):
+        if not line.strip():
+            continue
+        try:
             record = json.loads(line)
             name = Path(record["source"]).name
             invoice = record.get("invoice")
             predictions[name] = Invoice.model_validate(invoice) if invoice else None
+        except ValidationError as exc:
+            raise InputError(
+                f"{path}, line {number}: the invoice has {exc.error_count()} invalid fields"
+            ) from exc
+        except (ValueError, KeyError, TypeError, AttributeError) as exc:
+            raise InputError(
+                f"{path}, line {number}: not a batch result; expected the .jsonl file "
+                "that `batch` or `extract --out` writes"
+            ) from exc
     return predictions
 
 

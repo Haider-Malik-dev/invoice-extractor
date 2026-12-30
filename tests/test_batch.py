@@ -136,6 +136,14 @@ def test_cli_eval_on_handmade_predictions(capsys: pytest.CaptureFixture[str]) ->
     assert "had no prediction" in output
 
 
+def test_cli_eval_with_missing_predictions_file(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    args = ["eval", str(ROOT / "samples"), "--predictions", str(tmp_path / "nope.jsonl")]
+    assert cli.main(args) == 1
+    assert "nope.jsonl" in capsys.readouterr().err
+
+
 def test_duplicates_are_flagged_across_the_batch(docs: Path, tmp_path: Path) -> None:
     client = FakeClient(
         fake_response(raw_invoice()),
