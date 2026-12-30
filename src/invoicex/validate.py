@@ -6,6 +6,7 @@ person should look at, but it shouldn't throw away the rest of the extraction.
 """
 
 import re
+from datetime import date, timedelta
 from decimal import Decimal
 
 from invoicex.normalize import ISO_4217_CODES
@@ -21,6 +22,10 @@ HALF_CENT = Decimal("0.005")
 # this is far more likely to be a misread (a subtotal or total in the tax field) than
 # real; a genuine special rate costs a review, not data.
 MAX_TAX_RATE = Decimal("0.30")
+
+# Dates outside these limits are far more often a misread year or month than real.
+MAX_INVOICE_AGE = timedelta(days=10 * 365)
+MAX_PAYMENT_TERM = timedelta(days=365)
 
 REQUIRED_FIELDS = ("vendor_name", "invoice_number", "invoice_date", "total")
 
@@ -46,10 +51,25 @@ def _implausible_tax(tax: Decimal, base: Decimal, tolerance: Decimal, max_rate: 
     return abs(tax) > abs(base) * max_rate + tolerance
 
 
+def _date_warnings(issued: date, due: date | None, today: date) -> list[str]:
+    warnings = []
+    # One day of slack, because it can already be tomorrow where the vendor is.
+    if issued > today + timedelta(days=1):
+        warnings.append(f"invoice date {issued} is in the future")
+    elif today - issued > MAX_INVOICE_AGE:
+        warnings.append(f"invoice date {issued} is more than 10 years ago")
+    if due and due < issued:
+        warnings.append(f"due date {due} is before invoice date {issued}")
+    elif due and due - issued > MAX_PAYMENT_TERM:
+        warnings.append(f"due date {due} is more than a year after invoice date {issued}")
+    return warnings
+
+
 def validate_invoice(
     invoice: Invoice,
     tolerance: Decimal = DEFAULT_TOLERANCE,
     max_tax_rate: Decimal = MAX_TAX_RATE,
+    today: date | None = None,
 ) -> list[str]:
     warnings = [f"missing {name}" for name in REQUIRED_FIELDS if getattr(invoice, name) is None]
 
@@ -98,10 +118,8 @@ def validate_invoice(
             f"expected 0% to {max_tax_rate:.0%}"
         )
 
-    if invoice.invoice_date and invoice.due_date and invoice.due_date < invoice.invoice_date:
-        warnings.append(
-            f"due date {invoice.due_date} is before invoice date {invoice.invoice_date}"
-        )
+    if invoice.invoice_date:
+        warnings += _date_warnings(invoice.invoice_date, invoice.due_date, today or date.today())
 
     return warnings
 

@@ -203,8 +203,10 @@ dropped: the extracted values are returned either way.
 | line items sum ≈ subtotal | `line items sum to 949.99 but subtotal is 900.00` |
 | subtotal + tax ≈ total (line sum stands in for a missing subtotal) | `subtotal + tax = 1139.99 but total is 1200.00` |
 | tax is 0% to 30% of the subtotal (or line sum) | `tax 300.00 is 31.6% of the subtotal 949.99; expected 0% to 30%` |
-| due date is on or after invoice date | `due date 2026-03-01 is before invoice date 2026-03-04` |
+| invoice date is not after tomorrow, nor more than 10 years ago | `invoice date 2062-03-04 is in the future` |
+| due date is on or after invoice date, and at most a year later | `due date 2026-03-01 is before invoice date 2026-03-04` |
 | dates and amounts can be parsed | `due_date: could not read date 'soon'` |
+| a date with slashes or dashes can only be read one way | `invoice_date: '04/03/2026' was read as 2026-03-04 but could be 2026-04-03` |
 | no earlier invoice in the same batch has the same vendor, number and total | `possible duplicate of samples/a.pdf: same vendor, invoice number and total` |
 
 "≈" means within 0.02 in the invoice currency, with two allowances for rounding that
@@ -221,7 +223,7 @@ check against the vendor's actual rate: the schema has no tax rate or country. S
 VAT, GST and sales-tax rates sit below 30% almost everywhere; an invoice with a genuine
 higher rate gets flagged for review. Credit notes, where subtotal and tax are both
 negative, pass the same check. `validate_invoice` takes `tolerance` and `max_tax_rate`
-arguments for callers that need different limits.
+arguments for callers that need different limits, and `today` for a run over old invoices.
 
 The duplicate check runs in `extract DIR` and `batch`, not on single files or the HTTP
 API. Vendor name and invoice number are compared after case-folding and dropping spaces
@@ -235,7 +237,8 @@ be written as each file finishes.
 `scripts/measure_checks.py` takes the 18 sample invoices, puts one mistake at a time into the
 correct values, and counts how many end in a review. Every place a mistake fits is tried
 once. No model is involved, so this says what happens to a mistake, not how often one is
-made. None of the 18 correct invoices is flagged.
+made. The rules are told that today is 15 November 2026, 30 days after the newest sample.
+None of the 18 correct invoices is flagged.
 
 ```bash
 python scripts/measure_checks.py samples/
@@ -252,15 +255,16 @@ python scripts/measure_checks.py samples/
 | two columns of a line swapped | 74 | 157 | 47.1% |
 | line missed | 84 | 84 | 100.0% |
 | line read twice | 84 | 84 | 100.0% |
-| date: one digit misread | 80 | 203 | 39.4% |
+| date: one digit misread | 151 | 203 | 74.4% |
 | date: day and month swapped | 5 | 11 | 45.5% |
 | wrong kind of dollar | 0 | 6 | 0.0% |
 | vendor and customer swapped | 0 | 18 | 0.0% |
 | invoice number: digit misread | 0 | 102 | 0.0% |
 
-So an `ok` status says a lot about the amounts and little else. The 57 misread digits
-that get through are all in the cents, inside the rounding allowances. Quantity and unit price can
-trade places unseen because their product stays the same. Names, invoice numbers and the
+So an `ok` status says a lot about the amounts, something about the dates and little else.
+The 57 misread digits that get through are all in the cents, inside the rounding allowances.
+Quantity and unit price can trade places unseen because their product stays the same. A date
+that is a few days or months off still looks like a date. Names, invoice numbers and the
 choice between dollars have nothing on the page to be checked against.
 
 ## Evaluation
@@ -318,7 +322,8 @@ is still validated with Pydantic in case the API or SDK behaves differently than
 plain decimals because the model can see that a vendor is in the UK and read `04/03/2026`
 as 4 March; a parser in Python can't. The Python parsers accept common variants anyway,
 in case the model echoes the printed format, and anything they can't read becomes a
-warning. An amount field holding more than one number (`1,234.56 (2 items)`) counts as
+warning. So does a date like `04/03/2026` if the model does echo it: the parser takes the day
+first and says what the other reading would be. An amount field holding more than one number (`1,234.56 (2 items)`) counts as
 unreadable: picking one would hide the problem.
 
 The parsers have property-based tests (Hypothesis) as well as examples. They generate

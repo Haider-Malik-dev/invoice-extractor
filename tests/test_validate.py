@@ -1,6 +1,8 @@
 from datetime import date
 from decimal import Decimal
 
+import pytest
+
 from invoicex.schema import Invoice, LineItem
 from invoicex.validate import DuplicateChecker, duplicate_key, validate_invoice
 
@@ -240,3 +242,23 @@ def test_duplicate_checker_ignores_incomplete_invoices() -> None:
     checker = DuplicateChecker()
     assert checker.check(make_invoice(invoice_number=None), "a.pdf") == []
     assert checker.check(make_invoice(invoice_number=None), "b.pdf") == []
+
+
+@pytest.mark.parametrize(
+    ("dates", "warnings"),
+    [
+        # A year read as 2062 or 1926, or a due date in 2028, used to pass as ok.
+        ({"invoice_date": date(2062, 3, 4), "due_date": None}, ["2062-03-04 is in the future"]),
+        ({"invoice_date": date(1926, 3, 4), "due_date": None}, ["1926-03-04 is more than 10"]),
+        ({"due_date": date(2028, 4, 3)}, ["2028-04-03 is more than a year after"]),
+        ({"due_date": date(2026, 3, 3)}, ["2026-03-03 is before invoice date"]),
+        # Dated tomorrow, which it already is further east.
+        ({"invoice_date": date(2026, 6, 2), "due_date": None}, []),
+        ({"invoice_date": date(2026, 6, 3), "due_date": None}, ["is in the future"]),
+        ({"invoice_date": date(2019, 3, 4), "due_date": date(2020, 3, 3)}, []),
+    ],
+)
+def test_dates_that_are_unlikely(dates: dict, warnings: list[str]) -> None:
+    found = validate_invoice(make_invoice(**dates), today=date(2026, 6, 1))
+    assert len(found) == len(warnings)
+    assert all(part in warning for part, warning in zip(warnings, found, strict=True))

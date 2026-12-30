@@ -4,14 +4,16 @@
 
 Takes labelled invoices, puts one mistake at a time into a correct reading, and runs the
 rules on the result. Every place a mistake fits is tried once, so there is nothing random
-and nothing is sent to a model. It says how many mistakes of each kind end in a review. It
-says nothing about how often a model makes them.
+and nothing is sent to a model. The rules are told that today is 30 days after the newest
+invoice, so the counts don't depend on when the script runs.
+
+It says how many mistakes of each kind end in a review, not how often a model makes them.
 """
 
 import argparse
 import sys
 from collections.abc import Callable, Iterator
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
 from pathlib import Path
 
@@ -162,11 +164,18 @@ MISREADS: dict[str, Callable[[Invoice], Misreads]] = {
 }
 
 
+def day_of_review(invoices: list[Invoice]) -> date:
+    return max(i.invoice_date for i in invoices if i.invoice_date) + timedelta(days=30)
+
+
 def measure(invoices: list[Invoice]) -> dict[str, tuple[int, int]]:
     """For each kind of misread, how many were flagged and how many were tried."""
     counts = {}
+    today = day_of_review(invoices)
     for kind, misreads in MISREADS.items():
-        flagged = [bool(validate_invoice(wrong)) for i in invoices for wrong in misreads(i)]
+        flagged = [
+            bool(validate_invoice(wrong, today=today)) for i in invoices for wrong in misreads(i)
+        ]
         counts[kind] = (sum(flagged), len(flagged))
     return counts
 
@@ -179,7 +188,8 @@ def main() -> int:
         print("error: no .json labels in that folder", file=sys.stderr)
         return 1
     invoices = [load_invoice(path) for path in paths]
-    false_alarms = sum(bool(validate_invoice(invoice)) for invoice in invoices)
+    today = day_of_review(invoices)
+    false_alarms = sum(bool(validate_invoice(invoice, today=today)) for invoice in invoices)
     print(f"{len(invoices)} correct invoices, {false_alarms} of them flagged\n")
 
     print(f"{'one mistake each':<32}{'flagged':>8}{'tried':>7}{'share':>8}")

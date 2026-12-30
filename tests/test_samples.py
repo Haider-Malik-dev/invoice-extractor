@@ -1,4 +1,5 @@
 import importlib.util
+from datetime import date
 from pathlib import Path
 
 import pytest
@@ -20,7 +21,7 @@ def load_generator():
 @pytest.mark.parametrize("truth", sorted(SAMPLES.glob("*.json")), ids=lambda p: p.stem)
 def test_committed_ground_truth_is_consistent(truth: Path) -> None:
     invoice = load_invoice(truth)
-    assert validate_invoice(invoice) == []
+    assert validate_invoice(invoice, today=date(2026, 11, 15)) == []
     assert truth.with_suffix(".pdf").exists()
 
 

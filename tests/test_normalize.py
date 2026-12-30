@@ -146,3 +146,23 @@ def test_normalize_invoice_types_and_warnings() -> None:
     assert invoice.total == Decimal("1234.56")
     assert invoice.line_items[0].quantity == Decimal("2.5")
     assert warnings == ["due_date: could not read date 'soon'"]
+
+
+@pytest.mark.parametrize(
+    ("printed", "warnings"),
+    [
+        (
+            "04/03/2026",
+            ["invoice_date: '04/03/2026' was read as 2026-03-04 but could be 2026-04-03"],
+        ),
+        ("4-3-2026", ["invoice_date: '4-3-2026' was read as 2026-03-04 but could be 2026-04-03"]),
+        ("03/13/2026", []),  # there is no month 13
+        ("04/04/2026", []),
+        ("04.03.2026", []),  # dots are only used day-first
+        ("2026-03-04", []),
+    ],
+)
+def test_a_date_that_can_be_read_two_ways_gets_a_warning(printed: str, warnings: list[str]) -> None:
+    # Day-first was picked without a word, so a US invoice could land a month or more off.
+    _, found = normalize_invoice(RawInvoice.model_validate(raw_invoice(invoice_date=printed)))
+    assert found == warnings

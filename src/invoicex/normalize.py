@@ -51,6 +51,9 @@ DATE_FORMATS = (
     "%d-%b-%Y",
 )
 
+# 04/03/2026 or 04-03-2026: either number could be the month. Dots are day-first everywhere.
+_DAY_OR_MONTH_FIRST = re.compile(r"(\d{1,2})([/-])(\d{1,2})\2(\d{4})")
+
 _ORDINAL_SUFFIX = re.compile(r"(\d)(st|nd|rd|th)\b", re.IGNORECASE)
 
 
@@ -68,6 +71,17 @@ def parse_date(value: str | None) -> date | None:
         except ValueError:
             continue
     raise ValueError(f"unrecognised date: {value!r}")
+
+
+def other_reading(value: str) -> date | None:
+    """The date with day and month the other way round, if `value` can be read both ways."""
+    match = _DAY_OR_MONTH_FIRST.fullmatch(value.strip())
+    if match is None:
+        return None
+    first, second, year = int(match[1]), int(match[3]), int(match[4])
+    if first == second or not (1 <= first <= 12 and 1 <= second <= 12 and year):
+        return None
+    return date(year, first, second)
 
 
 def parse_amount(value: str | int | float | Decimal | None) -> Decimal | None:
@@ -174,10 +188,13 @@ def normalize_invoice(raw: RawInvoice) -> tuple[Invoice, list[str]]:
 
     def day(label: str, value: str | None) -> date | None:
         try:
-            return parse_date(value)
+            parsed = parse_date(value)
         except ValueError:
             warnings.append(f"{label}: could not read date {value!r}")
             return None
+        if value is not None and (other := other_reading(value)):
+            warnings.append(f"{label}: {value!r} was read as {parsed} but could be {other}")
+        return parsed
 
     items = [
         LineItem(
