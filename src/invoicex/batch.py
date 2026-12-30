@@ -179,6 +179,7 @@ def run_batch(
     progress: Callable[[int, int, BatchRecord], None] | None = None,
     check_duplicates: bool = True,
     finished: Sequence[BatchRecord] = (),
+    known: Sequence[Path] = (),
 ) -> list[BatchRecord]:
     """Extract each file in turn and append each record to `out_path` and `csv_path` as it
     finishes. Both are opened first, so a path that can't be written costs no API calls.
@@ -186,9 +187,15 @@ def run_batch(
     With `check_duplicates`, an invoice matching an earlier one in the batch on vendor,
     number and total gets a warning and is marked for review. `finished` holds records from
     an earlier run: they are written first, unchanged, and new files are compared with them.
+    `known` names the JSONL files of other batches to compare with; their rows aren't copied.
     """
     records = []
     duplicates = DuplicateChecker()
+    for path in known:
+        for record in load_finished(path):
+            if record.result is not None:
+                # With the file name, so the same document run again counts as a repeat too.
+                duplicates.check(record.result.invoice, f"{record.source} in {path}")
     # The CSV first: if it can't be opened, the results already in `out_path` are still there.
     with record_writer(csv_path) as write_csv, record_writer(out_path) as write:
         for record in finished:

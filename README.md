@@ -70,6 +70,9 @@ invoicex batch samples/ --out results.jsonl --csv results.csv
 # carry on after an interruption, or try the failed files again
 invoicex batch samples/ --out results.jsonl --resume
 
+# also flag invoices that an earlier batch already had
+invoicex batch december/ --out december.jsonl --known october.jsonl --known november.jsonl
+
 # extract every labelled sample and score it
 invoicex eval samples/
 
@@ -215,7 +218,7 @@ dropped: the extracted values are returned either way.
 | due date is on or after invoice date, and at most a year later | `due date 2026-03-01 is before invoice date 2026-03-04` |
 | dates and amounts can be parsed | `due_date: could not read date 'soon'` |
 | a date with slashes or dashes can only be read one way | `invoice_date: '04/03/2026' was read as 2026-03-04 but could be 2026-04-03` |
-| no earlier invoice in the same batch has the same vendor, number and total | `possible duplicate of samples/a.pdf: same vendor, invoice number and total` |
+| no earlier invoice in the batch, or in a `--known` one, has the same vendor, number and total | `possible duplicate of samples/a.pdf: same vendor, invoice number and total` |
 
 "≈" means within 0.02 in the invoice currency, with two allowances for rounding that
 would otherwise trip the check on long or high-quantity invoices:
@@ -239,6 +242,11 @@ and punctuation, so `INV-0042` and `inv 0042` match; the total must be equal. In
 missing any of the three are not compared. The first copy passes and each later copy is
 flagged with the file it repeats, which is the usual accounts-payable rule and lets rows
 be written as each file finishes.
+
+`--known` adds the results of earlier batches to the comparison, read from their JSONL files
+(repeat it for more than one). The reason then names both the invoice and the file it was
+found in: `possible duplicate of november/a.pdf in november.jsonl: same vendor, invoice number
+and total`.
 
 ### What the rules catch
 
@@ -388,8 +396,9 @@ the output as soon as it finishes, so a rate limit or an odd file costs one row,
 - `1.234` is read as 1.234 and `1,234` as 1234; there is no way to tell from the string
   alone. The prompt asks the model for plain decimals, so this only
   matters when it echoes the printed format.
-- Duplicate detection only sees the current batch. There is no store of invoices already
-  received or paid, so a repeat of an invoice from last month's run is not caught.
+- Duplicate detection sees the current batch and the result files given with `--known`. There
+  is no store of invoices already received or paid, so a repeat from a batch that isn't named
+  is not caught, and neither is one whose vendor, number or total was read differently.
 - The API has no authentication or rate limiting; it is meant to sit behind a gateway.
 
 ## Project layout

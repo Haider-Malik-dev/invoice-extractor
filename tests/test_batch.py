@@ -239,6 +239,54 @@ def test_duplicates_are_flagged_across_the_batch(docs: Path, tmp_path: Path) -> 
     assert lines[3]["reasons"] == [expected]
 
 
+def test_invoices_from_earlier_batches_count_as_seen(
+    docs: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def run(out: str, *numbers: str, extra: tuple[str, ...] = ()) -> list[dict]:
+        client = FakeClient(*[fake_response(raw_invoice(invoice_number=n)) for n in numbers])
+        monkeypatch.setattr(cli, "create_client", lambda: client)
+        path = tmp_path / out
+        assert cli.main(["batch", str(docs), "--out", str(path), *extra]) == 0
+        return [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
+
+    october, november = tmp_path / "october.jsonl", tmp_path / "november.jsonl"
+    run("october.jsonl", "1", "2", "3", "4")
+    run("november.jsonl", "5", "6", "7", "8")
+    # Reading the same a.pdf once more is a repeat too.
+    both = ("--known", str(october), "--known", str(november))
+    rows = run("december.jsonl", "1", "9", "10", "11", extra=both)
+    a = docs / "a.pdf"
+    assert [row["status"] for row in rows] == ["needs_review", "ok", "ok", "ok"]
+    assert rows[0]["reasons"] == [
+        f"possible duplicate of {a} in {october}: same vendor, invoice number and total"
+    ]
+
+    rows = run("january.jsonl", "1", "7", "12", "13", extra=("--known", str(november)))
+    assert [row["status"] for row in rows] == ["ok", "needs_review", "ok", "ok"]
+    assert rows[1]["reasons"] == [
+        f"possible duplicate of {docs / 'c.pdf'} in {november}: "
+        "same vendor, invoice number and total"
+    ]
+    assert len(rows) == 4  # the earlier results are compared with, not copied
+
+
+def test_a_known_file_that_cannot_be_used_stops_the_batch_first(
+    docs: Path,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    client = FakeClient()
+    monkeypatch.setattr(cli, "create_client", lambda: client)
+    out = tmp_path / "out.jsonl"
+    out.write_text("earlier results", encoding="utf-8")
+    missing = tmp_path / "nope.jsonl"
+    assert cli.main(["batch", str(docs), "--out", str(out), "--known", str(missing)]) == 1
+    assert "nope.jsonl" in capsys.readouterr().err
+    assert client.calls == []
+    assert out.read_text(encoding="utf-8") == "earlier results"
+
+
 def test_duplicate_check_can_be_turned_off(docs: Path) -> None:
     client = FakeClient(*[fake_response(raw_invoice())] * 4)
     extractor = InvoiceExtractor(client=client, settings=LLMSettings())

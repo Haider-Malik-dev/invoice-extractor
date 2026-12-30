@@ -50,13 +50,26 @@ def build_parser() -> argparse.ArgumentParser:
     )
     common.add_argument("-v", "--verbose", action="store_true", help="log debug output")
 
+    against = argparse.ArgumentParser(add_help=False)
+    against.add_argument(
+        "--known",
+        type=Path,
+        action="append",
+        default=[],
+        metavar="JSONL",
+        help="also look for duplicates of the invoices in the .jsonl file of an earlier batch; "
+        "can be given more than once",
+    )
+
     parser = argparse.ArgumentParser(
         prog="invoicex", description="Extract structured data from invoice PDFs and images."
     )
     sub = parser.add_subparsers(dest="command", required=True)
 
     p = sub.add_parser(
-        "extract", parents=[common], help="extract one invoice, or every invoice in a directory"
+        "extract",
+        parents=[common, against],
+        help="extract one invoice, or every invoice in a directory",
     )
     p.add_argument("path", type=Path, help="a PDF or image, or a directory of them")
     p.add_argument(
@@ -66,7 +79,9 @@ def build_parser() -> argparse.ArgumentParser:
         "required for a directory",
     )
 
-    p = sub.add_parser("batch", parents=[common], help="extract every invoice in a directory")
+    p = sub.add_parser(
+        "batch", parents=[common, against], help="extract every invoice in a directory"
+    )
     p.add_argument("directory", type=directory)
     p.add_argument(
         "--out",
@@ -139,6 +154,7 @@ def run_and_report(
         csv_path=csv,
         progress=print_progress,
         finished=finished,
+        known=args.known,
     )
     failed = sum(r.error is not None for r in records)
     review = sum(bool(r.result and r.result.needs_review) for r in records)
@@ -152,6 +168,9 @@ def run_and_report(
 
 def cmd_extract(args: argparse.Namespace) -> int:
     if args.out is None:
+        if args.known:
+            print("error: --known needs --out", file=sys.stderr)
+            return 1
         if args.path.is_dir():
             print("error: --out is required when extracting a directory", file=sys.stderr)
             return 1
