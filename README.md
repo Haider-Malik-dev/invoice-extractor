@@ -135,7 +135,8 @@ docker run --rm -p 8000:8000 --env-file .env invoicex
 
 File type is detected from the first bytes of the file, not the name or upload header.
 The API caps a request at 32 MB, and base64 encoding makes the file about a third larger,
-so files over 22 MB are rejected before any API call. Page-count and image-dimension
+so files over 22 MB are rejected before any API call. The HTTP API stops reading an upload once
+it is past the limit instead of storing it first. Page-count and image-dimension
 limits are left to the API, whose error message is passed through.
 
 ## Output schema

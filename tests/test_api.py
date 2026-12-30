@@ -1,3 +1,4 @@
+import tempfile
 from collections.abc import Iterator
 
 import pytest
@@ -59,6 +60,40 @@ def test_file_too_large(use_client, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr("invoicex.api.MAX_FILE_BYTES", 16)
     response = TestClient(app).post("/extract", files=upload(MINIMAL_PDF))
     assert response.status_code == 413
+    assert "invoice.pdf is" in response.json()["detail"]
+
+
+@pytest.mark.parametrize("chunked", [False, True])
+def test_an_oversized_upload_is_not_stored(
+    use_client, monkeypatch: pytest.MonkeyPatch, chunked: bool
+) -> None:
+    # The whole upload used to be written to a temporary file before its size was checked.
+    client = use_client()
+    stored = 0
+
+    class CountingFile(tempfile.SpooledTemporaryFile):
+        def write(self, data: bytes) -> int:
+            nonlocal stored
+            stored += len(data)
+            return super().write(data)
+
+    monkeypatch.setattr("starlette.formparsers.SpooledTemporaryFile", CountingFile)
+    megabyte = b"x" * 2**20
+    head = (
+        b'--b\r\nContent-Disposition: form-data; name="file"; filename="a.pdf"\r\n\r\n'
+        + MINIMAL_PDF
+    )
+    parts = [head, *[megabyte] * 40, b"\r\n--b--\r\n"]
+    response = TestClient(app).post(
+        "/extract",
+        content=iter(parts) if chunked else b"".join(parts),
+        headers={"Content-Type": "multipart/form-data; boundary=b"},
+    )
+
+    assert response.status_code == 413
+    assert response.json() == {"detail": "the upload is over the limit of 22 MB"}
+    assert stored <= 23 * 2**20
+    assert client.calls == []
 
 
 @pytest.mark.parametrize(
