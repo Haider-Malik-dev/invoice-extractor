@@ -67,6 +67,9 @@ invoicex extract samples/ --out results.csv
 # both formats from one run
 invoicex batch samples/ --out results.jsonl --csv results.csv
 
+# carry on after an interruption, or try the failed files again
+invoicex batch samples/ --out results.jsonl --resume
+
 # extract every labelled sample and score it
 invoicex eval samples/
 
@@ -95,8 +98,14 @@ The CSV has `source`, `status`, `reasons` (joined with `; `), the header fields,
 interrupted run keeps what it finished. File names and text copied from the document
 (vendor, invoice number, currency, bill-to name, reasons) get a leading `'` in the CSV if
 they start with `=`, `+`, `-` or `@`, so a spreadsheet shows them instead of running them
-as a formula. A JSONL file from either command can be passed to
-`invoicex eval --predictions`.
+as a formula.
+
+`batch --resume` reads the JSONL file given as `--out`, keeps the invoices in it and makes API
+calls only for files that failed or aren't there yet. Kept rows come first in the new file.
+A file is recognised by its path, so an invoice that was replaced under the same name isn't
+extracted again.
+
+A JSONL file from either command can be passed to `invoicex eval --predictions`.
 
 ### HTTP API
 

@@ -1,10 +1,17 @@
 import argparse
 import logging
 import sys
+from collections.abc import Sequence
 from dataclasses import replace
 from pathlib import Path
 
-from invoicex.batch import OUTPUT_SUFFIXES, BatchRecord, find_documents, run_batch
+from invoicex.batch import (
+    OUTPUT_SUFFIXES,
+    BatchRecord,
+    find_documents,
+    load_finished,
+    run_batch,
+)
 from invoicex.errors import ExtractionError
 from invoicex.evaluate import evaluate, find_labelled_documents, format_report, load_predictions
 from invoicex.extract import InvoiceExtractor
@@ -65,6 +72,11 @@ def build_parser() -> argparse.ArgumentParser:
         help="output path, .jsonl or .csv (default: results.jsonl)",
     )
     p.add_argument("--csv", type=csv_file, help="also write a one-row-per-invoice CSV")
+    p.add_argument(
+        "--resume",
+        action="store_true",
+        help="keep the invoices already in --out and only extract missing and failed files",
+    )
 
     p = sub.add_parser("eval", parents=[common], help="score extractions against ground truth")
     p.add_argument("directory", type=directory, help="directory of documents with .json labels")
@@ -96,10 +108,19 @@ def print_progress(n: int, total: int, record: BatchRecord) -> None:
 
 
 def run_and_report(
-    args: argparse.Namespace, paths: list[Path], out: Path, csv: Path | None = None
+    args: argparse.Namespace,
+    paths: list[Path],
+    out: Path,
+    csv: Path | None = None,
+    finished: Sequence[BatchRecord] = (),
 ) -> int:
     records = run_batch(
-        make_extractor(args), paths, out_path=out, csv_path=csv, progress=print_progress
+        make_extractor(args),
+        paths,
+        out_path=out,
+        csv_path=csv,
+        progress=print_progress,
+        finished=finished,
     )
     failed = sum(r.error is not None for r in records)
     review = sum(bool(r.result and r.result.needs_review) for r in records)
@@ -132,9 +153,23 @@ def cmd_batch(args: argparse.Namespace) -> int:
     if not paths:
         print(f"error: no PDF or image files in {args.directory}", file=sys.stderr)
         return 1
+    finished: list[BatchRecord] = []
+    if args.resume:
+        if args.out.suffix.lower() != ".jsonl":
+            print("error: --resume needs a .jsonl file as --out", file=sys.stderr)
+            return 1
+        if args.out.exists():
+            finished = load_finished(args.out)
+            done = {Path(r.source).resolve() for r in finished}
+            paths = [p for p in paths if p.resolve() not in done]
+            print(
+                f"{len(finished)} already extracted in {args.out}, {len(paths)} to do",
+                file=sys.stderr,
+            )
+
     # `--out r.csv --csv r.csv` asks for one file, not for two writers on it.
     csv = args.csv if args.csv and args.csv.resolve() != args.out.resolve() else None
-    return run_and_report(args, paths, args.out, csv)
+    return run_and_report(args, paths, args.out, csv, finished)
 
 
 def cmd_eval(args: argparse.Namespace) -> int:

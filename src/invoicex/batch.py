@@ -3,13 +3,13 @@
 import csv
 import json
 import logging
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from invoicex.errors import ExtractionError
+from invoicex.errors import ExtractionError, InputError
 from invoicex.extract import SUPPORTED_SUFFIXES, InvoiceExtractor
 from invoicex.schema import ExtractionResult
 from invoicex.validate import DuplicateChecker
@@ -98,6 +98,33 @@ class BatchRecord:
         return row
 
 
+def load_finished(path: Path) -> list[BatchRecord]:
+    """The extracted invoices in the JSONL file of an earlier run. Failed files are left out,
+    and so is a last line that was cut off when the run stopped."""
+    lines = path.read_text(encoding="utf-8", errors="replace").split("\n")
+    finished = []
+    for number, line in enumerate(lines, start=1):
+        if not line.strip():
+            continue
+        try:
+            row = json.loads(line)
+            if row["status"] == "failed":
+                continue
+            result = ExtractionResult(
+                source=row["source"],
+                model=row["model"],
+                invoice=row["invoice"],
+                warnings=row["reasons"],
+                needs_review=row["status"] == "needs_review",
+            )
+        except (ValueError, KeyError, TypeError) as exc:
+            if number == len(lines):
+                continue
+            raise InputError(f"{path}, line {number}: not a batch result") from exc
+        finished.append(BatchRecord(result.source, result=result))
+    return finished
+
+
 def find_documents(directory: Path) -> list[Path]:
     return sorted(
         p for p in directory.iterdir() if p.is_file() and p.suffix.lower() in SUPPORTED_SUFFIXES
@@ -141,16 +168,26 @@ def run_batch(
     csv_path: Path | None = None,
     progress: Callable[[int, int, BatchRecord], None] | None = None,
     check_duplicates: bool = True,
+    finished: Sequence[BatchRecord] = (),
 ) -> list[BatchRecord]:
     """Extract each file in turn and append each record to `out_path` and `csv_path` as it
     finishes. Both are opened first, so a path that can't be written costs no API calls.
 
     With `check_duplicates`, an invoice matching an earlier one in the batch on vendor,
-    number and total gets a warning and is marked for review.
+    number and total gets a warning and is marked for review. `finished` holds records from
+    an earlier run: they are written first, unchanged, and new files are compared with them.
     """
     records = []
     duplicates = DuplicateChecker()
-    with record_writer(out_path) as write, record_writer(csv_path) as write_csv:
+    # The CSV first: if it can't be opened, the results already in `out_path` are still there.
+    with record_writer(csv_path) as write_csv, record_writer(out_path) as write:
+        for record in finished:
+            if record.result is not None:
+                duplicates.check(record.result.invoice, record.source)
+            records.append(record)
+            write(record)
+            write_csv(record)
+
         for n, path in enumerate(paths, start=1):
             try:
                 record = BatchRecord(str(path), result=extractor.extract_file(path))

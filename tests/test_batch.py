@@ -125,6 +125,78 @@ def test_cli_batch_with_the_same_csv_twice_writes_it_once(
     assert [row["invoice_number"] for row in read_csv(Path(out))] == ["N0", "N1", "N2", "N3"]
 
 
+def test_resume_extracts_only_missing_and_failed_files(
+    docs: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    out, csv_path = tmp_path / "out.jsonl", tmp_path / "out.csv"
+    args = ["batch", str(docs), "--out", str(out), "--csv", str(csv_path), "--resume"]
+    first = FakeClient(
+        fake_response(raw_invoice(vendor_name="Drukarnia Łódź")),
+        LLMError("rate limited", 429),
+        fake_response(raw_invoice(invoice_number="N3", due_date="2026-03-01")),
+        fake_response(raw_invoice(invoice_number="N4")),
+    )
+    monkeypatch.setattr(cli, "create_client", lambda: first)
+    assert cli.main(args) == 1  # nothing to resume yet, so this is an ordinary run
+    a, b, c, d = out.read_text(encoding="utf-8").splitlines()
+    # As if the run had been killed while writing the last row.
+    out.write_text("\n".join([a, b, c, d[:40]]), encoding="utf-8")
+
+    second = FakeClient(
+        fake_response(raw_invoice(vendor_name="Drukarnia Łódź")),  # b.pdf repeats a.pdf
+        fake_response(raw_invoice(invoice_number="N4")),
+    )
+    monkeypatch.setattr(cli, "create_client", lambda: second)
+    assert cli.main(args) == 0
+
+    assert len(second.calls) == 2
+    lines = out.read_text(encoding="utf-8").splitlines()
+    assert lines[:2] == [a, c]  # kept rows are unchanged
+    new = [json.loads(line) for line in lines[2:]]
+    assert [Path(row["source"]).name for row in new] == ["b.pdf", "d.pdf"]
+    assert new[0]["reasons"][0].startswith("possible duplicate of")
+    assert [Path(row["source"]).name for row in read_csv(csv_path)] == [
+        "a.pdf",
+        "c.pdf",
+        "b.pdf",
+        "d.pdf",
+    ]
+
+
+def test_resume_keeps_the_results_when_the_csv_cannot_be_written(
+    docs: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    client = FakeClient(*[fake_response(raw_invoice(invoice_number=f"N{n}")) for n in range(4)])
+    monkeypatch.setattr(cli, "create_client", lambda: client)
+    out, taken = tmp_path / "out.jsonl", tmp_path / "taken.csv"
+    taken.mkdir()
+    args = ["batch", str(docs), "--out", str(out), "--resume"]
+    assert cli.main(args) == 0
+    before = out.read_text(encoding="utf-8")
+
+    assert cli.main([*args, "--csv", str(taken)]) == 1
+    assert out.read_text(encoding="utf-8") == before
+
+
+def test_resume_refuses_files_it_cannot_continue(
+    docs: Path,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    client = FakeClient()
+    monkeypatch.setattr(cli, "create_client", lambda: client)
+    assert cli.main(["batch", str(docs), "--out", str(tmp_path / "r.csv"), "--resume"]) == 1
+    assert "--resume needs a .jsonl file" in capsys.readouterr().err
+
+    notes = tmp_path / "notes.jsonl"
+    notes.write_text("my notes\nmore notes\n", encoding="utf-8")
+    assert cli.main(["batch", str(docs), "--out", str(notes), "--resume"]) == 1
+    assert "line 1: not a batch result" in capsys.readouterr().err
+    assert notes.read_text(encoding="utf-8") == "my notes\nmore notes\n"
+    assert client.calls == []
+
+
 def test_cli_eval_on_handmade_predictions(capsys: pytest.CaptureFixture[str]) -> None:
     predictions = ROOT / "examples" / "handmade_predictions.jsonl"
     code = cli.main(["eval", str(ROOT / "samples"), "--predictions", str(predictions)])
