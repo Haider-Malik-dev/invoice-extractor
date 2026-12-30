@@ -230,6 +230,39 @@ missing any of the three are not compared. The first copy passes and each later 
 flagged with the file it repeats, which is the usual accounts-payable rule and lets rows
 be written as each file finishes.
 
+### What the rules catch
+
+`scripts/measure_checks.py` takes the 18 sample invoices, puts one mistake at a time into the
+correct values, and counts how many end in a review. Every place a mistake fits is tried
+once. No model is involved, so this says what happens to a mistake, not how often one is
+made. None of the 18 correct invoices is flagged.
+
+```bash
+python scripts/measure_checks.py samples/
+```
+
+| One mistake | Flagged | Tried | Share |
+| --- | --- | --- | --- |
+| amount: one digit misread | 1256 | 1313 | 95.7% |
+| amount: one digit dropped | 1160 | 1183 | 98.1% |
+| amount: two digits swapped | 729 | 729 | 100.0% |
+| amount: decimal point lost | 208 | 208 | 100.0% |
+| amount: missed (null) | 35 | 302 | 11.6% |
+| subtotal, tax or total swapped | 49 | 49 | 100.0% |
+| two columns of a line swapped | 74 | 157 | 47.1% |
+| line missed | 84 | 84 | 100.0% |
+| line read twice | 84 | 84 | 100.0% |
+| date: one digit misread | 80 | 203 | 39.4% |
+| date: day and month swapped | 5 | 11 | 45.5% |
+| wrong kind of dollar | 0 | 6 | 0.0% |
+| vendor and customer swapped | 0 | 18 | 0.0% |
+| invoice number: digit misread | 0 | 102 | 0.0% |
+
+So an `ok` status says a lot about the amounts and little else. The 57 misread digits
+that get through are all in the cents, inside the rounding allowances. Quantity and unit price can
+trade places unseen because their product stays the same. Names, invoice numbers and the
+choice between dollars have nothing on the page to be checked against.
+
 ## Evaluation
 
 `scripts/make_samples.py` renders 18 fictional invoices with reportlab and writes a
@@ -297,9 +330,9 @@ bugs in the amount parser, now fixed: a currency mark ending in a dot (`Rs. 450.
 as 45000, a minus after the symbol (`$-50.00`) was dropped, and `0,125` or `1234,567` was
 read as thousands.
 
-**Validate in code instead of trusting the model.** Extraction errors are usually misreads:
-a dropped digit, a swapped column. Arithmetic catches most of them because the numbers on
-an invoice are redundant. The prompt tells the model not to calculate values that aren't
+**Validate in code instead of trusting the model.** A misread amount rarely survives the
+arithmetic, because the numbers on an invoice are redundant: the rules flag 95.7% of single
+misread digits in the samples ([full table](#what-the-rules-catch)). The prompt tells the model not to calculate values that aren't
 printed, so the subtotal and total it returns are independent readings and the cross-checks
 mean something. All arithmetic uses `Decimal`.
 
@@ -348,7 +381,7 @@ the output as soon as it finishes, so a rate limit or an odd file costs one row,
 
 ```
 src/invoicex/       package (CLI entry point: invoicex)
-scripts/            make_samples.py, the synthetic data generator
+scripts/            make_samples.py, the synthetic data generator; measure_checks.py
 samples/            generated PDFs, PNGs and ground-truth JSON
 examples/           hand-edited predictions for trying the evaluator offline
 tests/              pytest suite with a fake Anthropic client and Hypothesis property tests
