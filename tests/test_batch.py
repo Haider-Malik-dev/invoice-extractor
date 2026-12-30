@@ -246,6 +246,36 @@ def test_duplicate_check_can_be_turned_off(docs: Path) -> None:
     assert {r.status for r in records} == {"ok"}
 
 
+def test_files_that_are_not_read_are_named(
+    docs: Path,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    # A folder with a .tiff scan in it used to give a clean run that never mentioned the scan.
+    (docs / "scan-0412.tiff").write_bytes(b"II*\x00")
+    (docs / "september").mkdir()
+    (docs / "a.json").write_text("{}")  # the label of a.pdf
+    (docs / ".DS_Store").write_bytes(b"")
+    client = FakeClient(*[fake_response(raw_invoice(invoice_number=str(n))) for n in range(4)])
+    monkeypatch.setattr(cli, "create_client", lambda: client)
+
+    assert cli.main(["batch", str(docs), "--out", str(tmp_path / "r.jsonl")]) == 0
+    first_line = capsys.readouterr().err.splitlines()[0]
+    assert first_line.startswith("skipped notes.txt, scan-0412.tiff, september/: only PDF")
+
+
+def test_a_long_list_of_skipped_files_is_cut(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    for n in range(30):
+        (tmp_path / f"scan{n:02}.tiff").write_bytes(b"II*\x00")
+    assert cli.main(["extract", str(tmp_path), "--out", str(tmp_path / "r.csv")]) == 1
+    printed = capsys.readouterr().err
+    assert "scan09.tiff and 20 more: only PDF" in printed
+    assert "no PDF or image files" in printed
+
+
 def test_csv_output_neutralises_formulas(docs: Path, tmp_path: Path) -> None:
     client = FakeClient(
         fake_response(raw_invoice(vendor_name='=HYPERLINK("http://example.com","x")')),

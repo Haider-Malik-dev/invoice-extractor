@@ -131,6 +131,16 @@ def find_documents(directory: Path) -> list[Path]:
     )
 
 
+def find_skipped(directory: Path) -> list[Path]:
+    """What `find_documents` leaves out and a person might not expect: other kinds of files and
+    subfolders. Labels (a .json next to a document of the same name) and hidden files don't
+    count."""
+    documents = find_documents(directory)
+    labels = {p.with_suffix(".json") for p in documents}
+    taken = {*documents, *labels}
+    return sorted(p for p in directory.iterdir() if p not in taken and not p.name.startswith("."))
+
+
 @contextmanager
 def record_writer(path: Path | None) -> Iterator[Callable[[BatchRecord], None]]:
     """Yield a function that appends one record to `path`, as JSONL or CSV by suffix.

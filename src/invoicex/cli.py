@@ -9,6 +9,7 @@ from invoicex.batch import (
     OUTPUT_SUFFIXES,
     BatchRecord,
     find_documents,
+    find_skipped,
     load_finished,
     run_batch,
 )
@@ -16,6 +17,8 @@ from invoicex.errors import ExtractionError
 from invoicex.evaluate import evaluate, find_labelled_documents, format_report, load_predictions
 from invoicex.extract import InvoiceExtractor
 from invoicex.llm import EFFORT_LEVELS, LLMSettings, create_client
+
+MAX_NAMES = 10  # how many skipped files to name before "and n more"
 
 
 def directory(value: str) -> Path:
@@ -107,6 +110,21 @@ def print_progress(n: int, total: int, record: BatchRecord) -> None:
     print(f"[{n}/{total}] {name}: {status}", file=sys.stderr)
 
 
+def documents_in(directory: Path) -> list[Path]:
+    """The invoices in a folder. Says on stderr what else is in there and won't be read, so a
+    scan saved as .tiff doesn't go missing without a word."""
+    skipped = find_skipped(directory)
+    if skipped:
+        names = [f"{p.name}/" if p.is_dir() else p.name for p in skipped[:MAX_NAMES]]
+        more = f" and {len(skipped) - MAX_NAMES} more" if len(skipped) > MAX_NAMES else ""
+        print(
+            f"skipped {', '.join(names)}{more}: only PDF, PNG, JPEG, GIF and WebP files directly "
+            "in the folder are read",
+            file=sys.stderr,
+        )
+    return find_documents(directory)
+
+
 def run_and_report(
     args: argparse.Namespace,
     paths: list[Path],
@@ -141,7 +159,7 @@ def cmd_extract(args: argparse.Namespace) -> int:
         print(result.model_dump_json(indent=2))
         return 0
 
-    paths = find_documents(args.path) if args.path.is_dir() else [args.path]
+    paths = documents_in(args.path) if args.path.is_dir() else [args.path]
     if not paths:
         print(f"error: no PDF or image files in {args.path}", file=sys.stderr)
         return 1
@@ -149,7 +167,7 @@ def cmd_extract(args: argparse.Namespace) -> int:
 
 
 def cmd_batch(args: argparse.Namespace) -> int:
-    paths = find_documents(args.directory)
+    paths = documents_in(args.directory)
     if not paths:
         print(f"error: no PDF or image files in {args.directory}", file=sys.stderr)
         return 1

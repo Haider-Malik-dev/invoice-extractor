@@ -81,6 +81,13 @@ invoicex eval samples/ --predictions results.jsonl --show-mismatches
 `batch` exit with status 1 if any file failed, so they can gate a script; an invoice that
 only needs review does not change the exit status.
 
+Only PDF, PNG, JPEG, GIF and WebP files directly in the folder are read. Anything else in
+there, such as a `.tiff` scan or a subfolder, is named on stderr before the run starts:
+
+```
+skipped notes.txt, scan-0412.tiff, september/: only PDF, PNG, JPEG, GIF and WebP files directly in the folder are read
+```
+
 ### Batch output
 
 Every row has the same keys whether or not the file was extracted:
