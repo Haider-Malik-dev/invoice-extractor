@@ -107,7 +107,8 @@ def find_documents(directory: Path) -> list[Path]:
 @contextmanager
 def record_writer(path: Path | None) -> Iterator[Callable[[BatchRecord], None]]:
     """Yield a function that appends one record to `path`, as JSONL or CSV by suffix.
-    Each row is flushed as it is written, so an interrupted run keeps what it finished."""
+    Each row is flushed as it is written, so an interrupted run keeps what it finished.
+    The folder is created if it is missing."""
     if path is None:
         yield lambda record: None
         return
@@ -115,6 +116,7 @@ def record_writer(path: Path | None) -> Iterator[Callable[[BatchRecord], None]]:
     if suffix not in OUTPUT_SUFFIXES:
         raise ValueError(f"{path}: output must end in .jsonl or .csv")
 
+    path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("w", encoding="utf-8", newline="") as fh:
         if suffix == ".csv":
             writer = csv.DictWriter(fh, fieldnames=CSV_FIELDS)
@@ -136,17 +138,19 @@ def run_batch(
     extractor: InvoiceExtractor,
     paths: list[Path],
     out_path: Path | None = None,
+    csv_path: Path | None = None,
     progress: Callable[[int, int, BatchRecord], None] | None = None,
     check_duplicates: bool = True,
 ) -> list[BatchRecord]:
-    """Extract each file in turn and append each record to `out_path` as it finishes.
+    """Extract each file in turn and append each record to `out_path` and `csv_path` as it
+    finishes. Both are opened first, so a path that can't be written costs no API calls.
 
     With `check_duplicates`, an invoice matching an earlier one in the batch on vendor,
     number and total gets a warning and is marked for review.
     """
     records = []
     duplicates = DuplicateChecker()
-    with record_writer(out_path) as write:
+    with record_writer(out_path) as write, record_writer(csv_path) as write_csv:
         for n, path in enumerate(paths, start=1):
             try:
                 record = BatchRecord(str(path), result=extractor.extract_file(path))
@@ -167,14 +171,7 @@ def run_batch(
 
             records.append(record)
             write(record)
+            write_csv(record)
             if progress:
                 progress(n, len(paths), record)
     return records
-
-
-def write_csv(records: list[BatchRecord], path: Path) -> None:
-    with path.open("w", encoding="utf-8", newline="") as fh:
-        writer = csv.DictWriter(fh, fieldnames=CSV_FIELDS)
-        writer.writeheader()
-        for record in records:
-            writer.writerow(record.to_csv_row())

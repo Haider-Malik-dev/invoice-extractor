@@ -64,7 +64,7 @@ invoicex extract samples/invoice_01.pdf
 invoicex extract samples/ --out results.jsonl
 invoicex extract samples/ --out results.csv
 
-# both formats from one run: JSONL as each file finishes, CSV at the end
+# both formats from one run
 invoicex batch samples/ --out results.jsonl --csv results.csv
 
 # extract every labelled sample and score it

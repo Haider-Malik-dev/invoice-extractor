@@ -8,7 +8,7 @@ import pytest
 from fakes import MINIMAL_PDF, ROOT, FakeClient, fake_response, raw_invoice
 
 from invoicex import cli
-from invoicex.batch import find_documents, record_writer, run_batch, write_csv
+from invoicex.batch import find_documents, record_writer, run_batch
 from invoicex.errors import LLMError
 from invoicex.extract import InvoiceExtractor
 from invoicex.llm import LLMSettings
@@ -41,7 +41,8 @@ def test_one_failure_does_not_stop_the_batch(docs: Path, tmp_path: Path) -> None
 
     paths = find_documents(docs)
     assert [p.name for p in paths] == ["a.pdf", "b.pdf", "c.pdf", "d.pdf"]
-    records = run_batch(extractor, paths, out_path=out)
+    csv_path = tmp_path / "results.csv"
+    records = run_batch(extractor, paths, out_path=out, csv_path=csv_path)
 
     assert [r.error is None for r in records] == [True, False, False, True]
     assert records[1].error == "rate limited"
@@ -63,8 +64,6 @@ def test_one_failure_does_not_stop_the_batch(docs: Path, tmp_path: Path) -> None
     }
     assert lines[3]["reasons"][0].startswith("subtotal + tax")
 
-    csv_path = tmp_path / "results.csv"
-    write_csv(records, csv_path)
     rows = read_csv(csv_path)
     assert rows[0]["line_items"] == "2"
     assert rows[0]["status"] == "ok"
@@ -83,6 +82,47 @@ def test_cli_batch_exit_code(docs: Path, tmp_path: Path, monkeypatch: pytest.Mon
     code = cli.main(["batch", str(docs), "--out", str(out), "--csv", str(tmp_path / "out.csv")])
     assert code == 1
     assert len(out.read_text(encoding="utf-8").splitlines()) == 4
+
+
+def test_cli_batch_creates_missing_output_folders(
+    docs: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # `--csv` used to be opened only after every file had been extracted and paid for.
+    client = FakeClient(*[fake_response(raw_invoice(invoice_number=f"N{n}")) for n in range(4)])
+    monkeypatch.setattr(cli, "create_client", lambda: client)
+    out, csv_path = tmp_path / "new" / "out.jsonl", tmp_path / "other" / "out.csv"
+
+    assert cli.main(["batch", str(docs), "--out", str(out), "--csv", str(csv_path)]) == 0
+    assert len(out.read_text(encoding="utf-8").splitlines()) == 4
+    assert [row["invoice_number"] for row in read_csv(csv_path)] == ["N0", "N1", "N2", "N3"]
+
+
+def test_cli_batch_finds_an_unwritable_output_before_any_api_call(
+    docs: Path,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    client = FakeClient()
+    monkeypatch.setattr(cli, "create_client", lambda: client)
+    # A folder with that name; a CSV open in Excel on Windows fails the same way.
+    taken = tmp_path / "taken.csv"
+    taken.mkdir()
+
+    args = ["batch", str(docs), "--out", str(tmp_path / "o.jsonl"), "--csv", str(taken)]
+    assert cli.main(args) == 1
+    assert "error: " in capsys.readouterr().err
+    assert client.calls == []
+
+
+def test_cli_batch_with_the_same_csv_twice_writes_it_once(
+    docs: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    client = FakeClient(*[fake_response(raw_invoice(invoice_number=f"N{n}")) for n in range(4)])
+    monkeypatch.setattr(cli, "create_client", lambda: client)
+    out = str(tmp_path / "r.csv")
+    assert cli.main(["batch", str(docs), "--out", out, "--csv", out]) == 0
+    assert [row["invoice_number"] for row in read_csv(Path(out))] == ["N0", "N1", "N2", "N3"]
 
 
 def test_cli_eval_on_handmade_predictions(capsys: pytest.CaptureFixture[str]) -> None:
