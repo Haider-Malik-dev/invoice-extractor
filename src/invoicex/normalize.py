@@ -102,6 +102,8 @@ def parse_amount(value: str | int | float | Decimal | None) -> Decimal | None:
         raise ValueError(f"more than one number in amount: {value!r}")
     match = matches[0]
     before, after = text[: match.start()], text[match.end() :]
+    if _NOT_THE_WHOLE_VALUE.match(after):
+        raise ValueError(f"the number is not the whole amount: {value!r}")
     # The sign can sit before or after a currency mark: -$5, $-5, USD -5, ($5), 5-. A dash
     # after a decimal mark stands for zero cents instead: "50,-", "CHF 50.-".
     minus_after = after.rstrip().endswith("-") and not re.match(r"\s*[.,]\s*-", after)
@@ -116,6 +118,15 @@ def parse_amount(value: str | int | float | Decimal | None) -> Decimal | None:
 # Dashes printed as a minus sign: hyphens, figure dash, en dash and the real minus. The em
 # dash is left out because it is mostly used to separate text.
 _MINUS = re.compile("[\u2010-\u2013\u2212\uff0d]")
+
+# What can follow a number and change what it stands for: a percent sign (a tax rate in the
+# tax field), a fraction ("1½"), or a word for thousands or millions. "Cr" is a credit in
+# one country and ten million in another. A plain "m" is left out: it is mostly metres.
+_NOT_THE_WHOLE_VALUE = re.compile(
+    r"\s*(?:[%‰\u066a\u00bc-\u00be\u2150-\u215f]"
+    r"|(?:k|cr|crores?|lakhs?|lacs?|thousand|million|billion|mn|mio|bn)\b)",
+    re.IGNORECASE,
+)
 
 # One number: digits with any grouping marks between them, plus a leading decimal point
 # (".50") unless it ends a word, as in "Rs.450" or "Fr. 1'234.50".

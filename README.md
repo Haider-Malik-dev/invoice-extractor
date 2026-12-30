@@ -323,8 +323,10 @@ plain decimals because the model can see that a vendor is in the UK and read `04
 as 4 March; a parser in Python can't. The Python parsers accept common variants anyway,
 in case the model echoes the printed format, and anything they can't read becomes a
 warning. So does a date like `04/03/2026` if the model does echo it: the parser takes the day
-first and says what the other reading would be. An amount field holding more than one number (`1,234.56 (2 items)`) counts as
-unreadable: picking one would hide the problem.
+first and says what the other reading would be. An amount field holding more than one number
+(`1,234.56 (2 items)`) counts as unreadable: picking one would hide the problem. The same goes
+for a number that is only part of the value: `19%`, `1½`, `1.5 million`, or `100.00 CR`, which
+is a credit in some places and ten million in others.
 
 The parsers have property-based tests (Hypothesis) as well as examples. They generate
 amounts and dates, print them the ways invoices do (eight number layouts, currency marks

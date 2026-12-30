@@ -92,6 +92,41 @@ def test_parse_amount_rejects_digits_that_are_not_one_number(text: str) -> None:
         parse_amount(text)
 
 
+@pytest.mark.parametrize(
+    "text",
+    [
+        "19%",
+        "19.5 %",
+        "\u0661\u0669\u066a",
+        "1\u00bd",
+        "1 \u00be",
+        "5k",
+        "1.5 million",
+        "100.00 CR",
+    ],
+)
+def test_parse_amount_rejects_a_number_that_is_not_the_whole_value(text: str) -> None:
+    # These were read as 19, 19.5, 19, 1, 1, 5, 1.5 and 100.
+    with pytest.raises(ValueError):
+        parse_amount(text)
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [("12 kg", "12"), ("5 m", "5"), ("3 crates", "3"), ("2 cartons", "2"), ("CR 4.50", "4.50")],
+)
+def test_parse_amount_still_reads_units(text: str, expected: str) -> None:
+    assert parse_amount(text) == Decimal(expected)
+
+
+def test_a_tax_rate_in_the_tax_field_is_not_taken_for_the_tax() -> None:
+    # 499.90 + 8.25 is 508.15, so this used to pass every check with a tax of 8.25.
+    raw = RawInvoice.model_validate(raw_invoice(tax="8.25%", total="508.15"))
+    invoice, warnings = normalize_invoice(raw)
+    assert invoice.tax is None
+    assert warnings == ["tax: could not read amount '8.25%'"]
+
+
 @pytest.mark.parametrize("text", ["1 234, 56", "1 234 ,56", "1 234,56"])
 def test_parse_amount_ignores_spaces_around_the_decimal_mark(text: str) -> None:
     assert parse_amount(text) == Decimal("1234.56")
