@@ -104,12 +104,12 @@ Every row has the same keys whether or not the file was extracted:
 | `invoice` | the extracted invoice, as in the output schema below; null for a failed file (JSONL only) |
 
 The CSV has `source`, `status`, `reasons` (joined with `; `), the header fields, and
-`line_items` as a count. It starts with a UTF-8 byte order mark, so that Excel shows accented
-names correctly; in Python, read it with `encoding="utf-8-sig"`. Rows are written and flushed as each file finishes, so an
-interrupted run keeps what it finished. File names and text copied from the document
-(vendor, invoice number, currency, bill-to name, reasons) get a leading `'` in the CSV if
-they start with `=`, `+`, `-` or `@`, so a spreadsheet shows them instead of running them
-as a formula.
+`line_items` as a count. It starts with a UTF-8 byte order mark, so that Excel shows
+accented names correctly; in Python, read it with `encoding="utf-8-sig"`. Rows are written
+and flushed as each file finishes, so an interrupted run keeps what it finished and says how
+to carry on. File names and text copied from the document (vendor, invoice number, currency,
+bill-to name, reasons) get a leading `'` in the CSV if they start with `=`, `+`, `-` or `@`,
+so a spreadsheet shows them instead of running them as a formula.
 
 A new run never overwrites invoices. If the `--out` file already holds some, it is renamed first,
 `results.jsonl` to `results.1.jsonl` and so on, and the run says so. The `--csv` file is

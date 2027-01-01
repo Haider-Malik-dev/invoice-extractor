@@ -99,6 +99,47 @@ def test_an_error_that_every_file_would_get_stops_the_batch(
     assert (Path(done["source"]).name, done["status"]) == ("a.pdf", "ok")
 
 
+@pytest.mark.parametrize(
+    ("command", "advice"),
+    [
+        ("batch", "run the same command and --resume"),
+        ("extract", "run `batch` with the same options and --resume"),
+    ],
+)
+def test_ctrl_c_says_how_to_carry_on(
+    docs: Path,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    command: str,
+    advice: str,
+) -> None:
+    # It ended in a traceback, with nothing about the finished files or --resume.
+    first = FakeClient(fake_response(raw_invoice()), KeyboardInterrupt())
+    monkeypatch.setattr(cli, "create_client", lambda: first)
+    out = tmp_path / "out.jsonl"
+
+    assert cli.main([command, str(docs), "--out", str(out)]) == 130
+
+    printed = capsys.readouterr().err
+    assert "stopped after 1 of 4 files" in printed
+    assert f"The results so far are in {out}. To carry on, {advice}." in printed
+    # That does carry on: three files are left.
+    second = FakeClient(*[fake_response(raw_invoice(invoice_number=f"N{n}")) for n in range(3)])
+    monkeypatch.setattr(cli, "create_client", lambda: second)
+    assert cli.main(["batch", str(docs), "--out", str(out), "--resume"]) == 0
+    assert len(out.read_text(encoding="utf-8").splitlines()) == 4
+
+
+def test_ctrl_c_during_an_eval_is_not_a_traceback(
+    docs: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    (docs / "a.json").write_text("{}", encoding="utf-8")
+    monkeypatch.setattr(cli, "create_client", lambda: FakeClient(KeyboardInterrupt()))
+    assert cli.main(["eval", str(docs)]) == 130
+    assert capsys.readouterr().err == "stopped\n"
+
+
 def test_cli_batch_exit_code(docs: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     client = FakeClient(*[fake_response(raw_invoice())] * 3, LLMError("server error", 500))
     monkeypatch.setattr(cli, "create_client", lambda: client)

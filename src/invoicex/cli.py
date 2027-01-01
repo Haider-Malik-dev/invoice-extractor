@@ -13,12 +13,13 @@ from invoicex.batch import (
     load_finished,
     run_batch,
 )
-from invoicex.errors import ExtractionError
+from invoicex.errors import BatchStoppedError, ExtractionError
 from invoicex.evaluate import evaluate, find_labelled_documents, format_report, load_predictions
 from invoicex.extract import InvoiceExtractor
 from invoicex.llm import EFFORT_LEVELS, LLMSettings, create_client
 
 MAX_NAMES = 10  # how many skipped files to name before "and n more"
+CTRL_C = 130  # the exit status a shell gives a program that was stopped with Ctrl+C
 
 
 def directory(value: str) -> Path:
@@ -140,6 +141,14 @@ def documents_in(directory: Path) -> list[Path]:
     return find_documents(directory)
 
 
+def how_to_carry_on(args: argparse.Namespace, out: Path) -> str:
+    text = f"The results so far are in {out}."
+    if out.suffix.lower() == ".jsonl":
+        command = "the same command" if args.command == "batch" else "`batch` with the same options"
+        text += f" To carry on, run {command} and --resume."
+    return text
+
+
 def run_and_report(
     args: argparse.Namespace,
     paths: list[Path],
@@ -147,15 +156,33 @@ def run_and_report(
     csv: Path | None = None,
     finished: Sequence[BatchRecord] = (),
 ) -> int:
-    records = run_batch(
-        make_extractor(args),
-        paths,
-        out_path=out,
-        csv_path=csv,
-        progress=print_progress,
-        finished=finished,
-        known=args.known,
-    )
+    done = 0
+
+    def progress(n: int, total: int, record: BatchRecord) -> None:
+        nonlocal done
+        done = n
+        print_progress(n, total, record)
+
+    extractor = make_extractor(args)
+    try:
+        records = run_batch(
+            extractor,
+            paths,
+            out_path=out,
+            csv_path=csv,
+            progress=progress,
+            finished=finished,
+            known=args.known,
+        )
+    except BatchStoppedError as exc:
+        print(f"error: {exc}\n{how_to_carry_on(args, out)}", file=sys.stderr)
+        return 1
+    except KeyboardInterrupt:
+        print(
+            f"stopped after {done} of {len(paths)} files\n{how_to_carry_on(args, out)}",
+            file=sys.stderr,
+        )
+        return CTRL_C
     failed = sum(r.error is not None for r in records)
     review = sum(bool(r.result and r.result.needs_review) for r in records)
     print(
@@ -248,6 +275,9 @@ def main(argv: list[str] | None = None) -> int:
     except (ExtractionError, OSError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1
+    except KeyboardInterrupt:
+        print("stopped", file=sys.stderr)
+        return CTRL_C
 
 
 if __name__ == "__main__":

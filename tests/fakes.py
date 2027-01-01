@@ -69,7 +69,7 @@ class FakeMessages:
     def create(self, **kwargs: Any) -> Any:
         self.calls.append(kwargs)
         item = self.responses.pop(0)
-        if isinstance(item, Exception):
+        if isinstance(item, BaseException):
             raise item
         return item
 
