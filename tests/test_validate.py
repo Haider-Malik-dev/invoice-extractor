@@ -147,10 +147,33 @@ def test_finer_unit_price_gets_a_tighter_allowance() -> None:
     ]
 
 
-def test_line_check_skips_lines_without_all_three_numbers() -> None:
+def test_a_line_for_one_item_needs_no_quantity() -> None:
     items = make_invoice().line_items
     items[0] = items[0].model_copy(update={"quantity": None})
     assert validate_invoice(make_invoice(line_items=items)) == []
+
+
+def test_a_line_without_a_unit_price_is_accepted() -> None:
+    items = make_invoice().line_items
+    items[1] = items[1].model_copy(update={"unit_price": None})
+    assert validate_invoice(make_invoice(line_items=items)) == []
+
+
+def test_missing_line_amount() -> None:
+    # The sum of the lines was left unchecked then, so the wrong amount in line 1 went
+    # through as "ok" too.
+    items = make_invoice().line_items
+    items[0] = LineItem(description="Workshop", amount=Decimal("650.00"))
+    items[1] = items[1].model_copy(update={"amount": None})
+    assert validate_invoice(make_invoice(line_items=items)) == ["line 2: no amount"]
+
+
+def test_missing_quantity_that_the_amount_gives_away() -> None:
+    items = make_invoice().line_items
+    items[1] = items[1].model_copy(update={"quantity": None})
+    assert validate_invoice(make_invoice(line_items=items)) == [
+        "line 2: no quantity, but unit_price is 33.33 and amount is 99.99"
+    ]
 
 
 def test_subtotal_tolerance_grows_with_line_count() -> None:

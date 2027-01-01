@@ -210,6 +210,8 @@ dropped: the extracted values are returned either way.
 | vendor name, invoice number, invoice date and total are present | `missing total` |
 | currency is present and a real ISO 4217 code | `unknown currency code '$'` |
 | at least one line item | `no line items` |
+| every line has an amount | `line 2: no amount` |
+| a line without a quantity has the same unit price and amount | `line 2: no quantity, but unit_price is 33.33 and amount is 99.99` |
 | quantity × unit price ≈ amount, where all three are printed | `line 2: quantity x unit_price = 99.99 but amount is 109.99` |
 | line items sum ≈ subtotal | `line items sum to 949.99 but subtotal is 900.00` |
 | subtotal + tax ≈ total (line sum stands in for a missing subtotal) | `subtotal + tax = 1139.99 but total is 1200.00` |
@@ -266,7 +268,7 @@ python scripts/measure_checks.py samples/
 | amount: one digit dropped | 1160 | 1183 | 98.1% |
 | amount: two digits swapped | 729 | 729 | 100.0% |
 | amount: decimal point lost | 208 | 208 | 100.0% |
-| amount: missed (null) | 35 | 302 | 11.6% |
+| amount: missed (null) | 193 | 302 | 63.9% |
 | subtotal, tax or total swapped | 49 | 49 | 100.0% |
 | two columns of a line swapped | 74 | 157 | 47.1% |
 | line missed | 84 | 84 | 100.0% |
@@ -279,9 +281,10 @@ python scripts/measure_checks.py samples/
 
 So an `ok` status says a lot about the amounts, something about the dates and little else.
 The 57 misread digits that get through are all in the cents, inside the rounding allowances.
-Quantity and unit price can trade places unseen because their product stays the same. A date
-that is a few days or months off still looks like a date. Names, invoice numbers and the
-choice between dollars have nothing on the page to be checked against.
+A missed amount gets through if it is a unit price, a quantity of one or a subtotal, which
+plenty of invoices don't print. Quantity and unit price can trade places unseen because their
+product stays the same. A date that is a few days or months off still looks like a date. Names,
+invoice numbers and the choice between dollars have nothing on the page to be checked against.
 
 ## Evaluation
 

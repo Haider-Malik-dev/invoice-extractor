@@ -82,7 +82,19 @@ def validate_invoice(
         warnings.append("no line items")
 
     for n, item in enumerate(invoice.line_items, start=1):
-        if item.quantity is None or item.unit_price is None or item.amount is None:
+        if item.amount is None:
+            # Without it the lines can't be added up, so a mistake in another line would pass.
+            warnings.append(f"line {n}: no amount")
+            continue
+        if item.unit_price is None:
+            continue  # a flat fee or a discount
+        if item.quantity is None:
+            # Leaving the quantity out is fine for one of something.
+            if not _close(item.unit_price, item.amount, tolerance):
+                warnings.append(
+                    f"line {n}: no quantity, but unit_price is {item.unit_price} "
+                    f"and amount is {item.amount}"
+                )
             continue
         expected = item.quantity * item.unit_price
         allowed = tolerance + _unit_price_rounding(item.quantity, item.unit_price)
