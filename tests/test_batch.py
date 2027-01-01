@@ -74,6 +74,31 @@ def test_one_failure_does_not_stop_the_batch(docs: Path, tmp_path: Path) -> None
     assert rows[3]["reasons"].startswith("subtotal + tax")
 
 
+@pytest.mark.parametrize(
+    ("status", "error"), [(401, "the API rejected the key"), (404, "model: claude-opus-55")]
+)
+def test_an_error_that_every_file_would_get_stops_the_batch(
+    docs: Path,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    status: int,
+    error: str,
+) -> None:
+    # With a wrong key or a typing mistake in --model, every invoice in the folder was sent
+    # and refused, one after the other.
+    client = FakeClient(fake_response(raw_invoice()), LLMError(error, status))
+    monkeypatch.setattr(cli, "create_client", lambda: client)
+    out = tmp_path / "out.jsonl"
+
+    assert cli.main(["batch", str(docs), "--out", str(out)]) == 1
+
+    assert len(client.calls) == 2
+    assert f"error: stopped after 1 of 4 files: {error}" in capsys.readouterr().err
+    [done] = [json.loads(line) for line in out.read_text(encoding="utf-8").splitlines()]
+    assert (Path(done["source"]).name, done["status"]) == ("a.pdf", "ok")
+
+
 def test_cli_batch_exit_code(docs: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     client = FakeClient(*[fake_response(raw_invoice())] * 3, LLMError("server error", 500))
     monkeypatch.setattr(cli, "create_client", lambda: client)

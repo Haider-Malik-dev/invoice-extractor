@@ -381,6 +381,8 @@ records which model actually answered.
 
 **Batch runs isolate failures.** Each file is wrapped in its own try block and written to
 the output as soon as it finishes, so a rate limit or an odd file costs one row, not the run.
+An error that has nothing to do with the file, such as a rejected key or a model that doesn't
+exist, stops the run at once: sending the rest would only get the same answer.
 
 ## Limitations and next steps
 

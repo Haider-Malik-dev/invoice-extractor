@@ -10,7 +10,7 @@ from itertools import count
 from pathlib import Path
 from typing import Any
 
-from invoicex.errors import ExtractionError, InputError
+from invoicex.errors import BatchStoppedError, ExtractionError, InputError, LLMError
 from invoicex.extract import SUPPORTED_SUFFIXES, InvoiceExtractor
 from invoicex.schema import ExtractionResult
 from invoicex.validate import DuplicateChecker
@@ -18,6 +18,9 @@ from invoicex.validate import DuplicateChecker
 log = logging.getLogger(__name__)
 
 OUTPUT_SUFFIXES = (".jsonl", ".csv")
+
+# Errors that don't depend on the file: a rejected key, no credit, no access, no such model.
+SAME_FOR_EVERY_FILE = frozenset({401, 402, 403, 404})
 
 CSV_FIELDS = (
     "source",
@@ -220,6 +223,8 @@ def run_batch(
     `known` names the JSONL files of other batches to compare with; their rows aren't copied.
 
     Invoices that are already in `out_path` and not in `finished` are kept under another name.
+
+    Raises BatchStoppedError at an error that the remaining files would run into as well.
     """
     records = []
     duplicates = DuplicateChecker()
@@ -243,6 +248,10 @@ def run_batch(
             try:
                 record = BatchRecord(str(path), result=extractor.extract_file(path))
             except ExtractionError as exc:
+                if isinstance(exc, LLMError) and exc.status_code in SAME_FOR_EVERY_FILE:
+                    raise BatchStoppedError(
+                        f"stopped after {n - 1} of {len(paths)} files: {exc}"
+                    ) from exc
                 record = BatchRecord(str(path), error=str(exc))
             except Exception as exc:
                 # A bug triggered by one odd file shouldn't cost the rest of the batch.

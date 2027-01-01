@@ -20,6 +20,10 @@ class LLMError(ExtractionError):
         self.status_code = status_code
 
 
+class BatchStoppedError(ExtractionError):
+    """The rest of a batch was left undone, because every file would have failed the same way."""
+
+
 class RefusalError(LLMError):
     def __init__(self, category: str | None, explanation: str | None) -> None:
         detail = explanation or "no explanation given"
