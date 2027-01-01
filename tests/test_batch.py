@@ -15,7 +15,7 @@ from invoicex.llm import LLMSettings
 
 
 def read_csv(path: Path) -> list[dict[str, str]]:
-    with path.open(encoding="utf-8", newline="") as fh:
+    with path.open(encoding="utf-8-sig", newline="") as fh:
         return list(csv.DictReader(fh))
 
 
@@ -356,6 +356,20 @@ def test_a_long_list_of_skipped_files_is_cut(
     printed = capsys.readouterr().err
     assert "scan09.tiff and 20 more: only PDF" in printed
     assert "no PDF or image files" in printed
+
+
+def test_csv_says_that_it_is_utf8_and_jsonl_stays_plain(docs: Path, tmp_path: Path) -> None:
+    # Excel opened the CSV as cp1252, so accented vendor names came out as mojibake. JSON must
+    # not start with the mark: most parsers refuse it.
+    client = FakeClient(fake_response(raw_invoice(vendor_name="Müller & Söhne")))
+    extractor = InvoiceExtractor(client=client, settings=LLMSettings())
+    out, csv_path = tmp_path / "r.jsonl", tmp_path / "r.csv"
+    run_batch(extractor, [docs / "a.pdf"], out_path=out, csv_path=csv_path)
+
+    assert csv_path.read_bytes().startswith("\ufeffsource,".encode())
+    assert csv_path.read_bytes().count("\ufeff".encode()) == 1
+    assert read_csv(csv_path)[0]["vendor_name"] == "Müller & Söhne"
+    assert out.read_bytes().startswith(b"{")
 
 
 def test_csv_output_neutralises_formulas(docs: Path, tmp_path: Path) -> None:

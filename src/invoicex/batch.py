@@ -129,7 +129,7 @@ def load_finished(path: Path) -> list[BatchRecord]:
 def _holds_invoices(path: Path) -> bool:
     """False if a results file is empty or only lists files that failed."""
     if path.suffix.lower() == ".csv":
-        with path.open(encoding="utf-8", errors="replace", newline="") as fh:
+        with path.open(encoding="utf-8-sig", errors="replace", newline="") as fh:
             return any(row.get("status") != "failed" for row in csv.DictReader(fh))
     try:
         return bool(load_finished(path))
@@ -181,7 +181,10 @@ def record_writer(path: Path | None) -> Iterator[Callable[[BatchRecord], None]]:
         raise ValueError(f"{path}: output must end in .jsonl or .csv")
 
     path.parent.mkdir(parents=True, exist_ok=True)
-    with path.open("w", encoding="utf-8", newline="") as fh:
+    # Without the mark at the start, Excel takes a CSV for the legacy Windows code page and
+    # shows "Müller" as "MÃ¼ller".
+    encoding = "utf-8-sig" if suffix == ".csv" else "utf-8"
+    with path.open("w", encoding=encoding, newline="") as fh:
         if suffix == ".csv":
             writer = csv.DictWriter(fh, fieldnames=CSV_FIELDS)
             writer.writeheader()
