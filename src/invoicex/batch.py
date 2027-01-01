@@ -6,6 +6,7 @@ import logging
 from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass
+from itertools import count
 from pathlib import Path
 from typing import Any
 
@@ -125,6 +126,32 @@ def load_finished(path: Path) -> list[BatchRecord]:
     return finished
 
 
+def _holds_invoices(path: Path) -> bool:
+    """False if a results file is empty or only lists files that failed."""
+    if path.suffix.lower() == ".csv":
+        with path.open(encoding="utf-8", errors="replace", newline="") as fh:
+            return any(row.get("status") != "failed" for row in csv.DictReader(fh))
+    try:
+        return bool(load_finished(path))
+    except InputError:
+        return True  # some other file, which is no reason to lose it
+
+
+def set_aside(path: Path) -> Path | None:
+    """Rename results.jsonl to results.1.jsonl, or the next free number, if it holds invoices.
+
+    Every invoice in it cost an API call, so a second run with the same --out must not be able
+    to wipe them out. Returns the new name, or None if there was nothing to keep.
+    """
+    if not path.is_file() or not _holds_invoices(path):
+        return None
+    for n in count(1):
+        target = path.with_name(f"{path.stem}.{n}{path.suffix}")
+        if not target.exists():
+            path.rename(target)
+            return target
+
+
 def find_documents(directory: Path) -> list[Path]:
     return sorted(
         p for p in directory.iterdir() if p.is_file() and p.suffix.lower() in SUPPORTED_SUFFIXES
@@ -188,6 +215,8 @@ def run_batch(
     number and total gets a warning and is marked for review. `finished` holds records from
     an earlier run: they are written first, unchanged, and new files are compared with them.
     `known` names the JSONL files of other batches to compare with; their rows aren't copied.
+
+    Invoices that are already in `out_path` and not in `finished` are kept under another name.
     """
     records = []
     duplicates = DuplicateChecker()
@@ -196,6 +225,8 @@ def run_batch(
             if record.result is not None:
                 # With the file name, so the same document run again counts as a repeat too.
                 duplicates.check(record.result.invoice, f"{record.source} in {path}")
+    if out_path is not None and not finished and (kept := set_aside(out_path)):
+        log.warning("%s already held invoices; they are now in %s", out_path, kept)
     # The CSV first: if it can't be opened, the results already in `out_path` are still there.
     with record_writer(csv_path) as write_csv, record_writer(out_path) as write:
         for record in finished:

@@ -125,6 +125,40 @@ def test_cli_batch_with_the_same_csv_twice_writes_it_once(
     assert [row["invoice_number"] for row in read_csv(Path(out))] == ["N0", "N1", "N2", "N3"]
 
 
+@pytest.mark.parametrize("suffix", [".jsonl", ".csv"])
+def test_a_second_run_does_not_wipe_out_the_first(
+    docs: Path, tmp_path: Path, caplog: pytest.LogCaptureFixture, suffix: str
+) -> None:
+    # `batch` writes to results.jsonl unless it is told otherwise. The invoices of October, each
+    # one paid for, were gone as soon as the run for November started.
+    out = tmp_path / f"results{suffix}"
+
+    def run(number: str) -> None:
+        client = FakeClient(fake_response(raw_invoice(invoice_number=number)))
+        extractor = InvoiceExtractor(client=client, settings=LLMSettings())
+        run_batch(extractor, [docs / "a.pdf"], out_path=out)
+
+    for number in ("OCT-1", "NOV-1", "DEC-1"):
+        run(number)
+
+    assert "DEC-1" in out.read_text(encoding="utf-8")
+    assert "OCT-1" in (tmp_path / f"results.1{suffix}").read_text(encoding="utf-8")
+    assert "NOV-1" in (tmp_path / f"results.2{suffix}").read_text(encoding="utf-8")
+    assert "results.2" in caplog.text
+
+
+@pytest.mark.parametrize("suffix", [".jsonl", ".csv"])
+def test_a_run_in_which_everything_failed_leaves_nothing_to_keep(
+    docs: Path, tmp_path: Path, suffix: str
+) -> None:
+    out = tmp_path / f"results{suffix}"
+    for _ in range(2):
+        client = FakeClient(LLMError("rate limited", 429))
+        extractor = InvoiceExtractor(client=client, settings=LLMSettings())
+        run_batch(extractor, [docs / "a.pdf"], out_path=out)
+    assert [p.name for p in tmp_path.glob("results*")] == [out.name]
+
+
 def test_resume_extracts_only_missing_and_failed_files(
     docs: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

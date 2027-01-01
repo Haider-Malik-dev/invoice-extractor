@@ -110,6 +110,10 @@ interrupted run keeps what it finished. File names and text copied from the docu
 they start with `=`, `+`, `-` or `@`, so a spreadsheet shows them instead of running them
 as a formula.
 
+A new run never overwrites invoices. If the `--out` file already holds some, it is renamed first,
+`results.jsonl` to `results.1.jsonl` and so on, and the run says so. The `--csv` file is
+replaced, because everything in it is in the JSONL file too.
+
 `batch --resume` reads the JSONL file given as `--out`, keeps the invoices in it and makes API
 calls only for files that failed or aren't there yet. Kept rows come first in the new file.
 A file is recognised by its path, so an invoice that was replaced under the same name isn't
